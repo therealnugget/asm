@@ -44,7 +44,7 @@ NUM_BITS_IN_QWORD equ sizeof qword * BITS_IN_BYTE
 NUM_BITS_IN_REAL4 equ sizeof real4 * BITS_IN_BYTE
 TIMER_QUADPART_MULTIPLICAND equ 1000000
 FRAME_WAIT_TIME equ 1
-NUM_CUBES equ 4
+NUM_CUBES equ 5
 
 COORD struct
 	X dw 0
@@ -143,7 +143,7 @@ SingleDefVec cameraInputX, 0.0
 SingleDefVec cameraInputY, 0.0
 SingleDefVec cameraInputZ, 0.0
 moveSpeed real4 10.0
-rotationSpeed real4 140.0
+rotationSpeed real4 190.0
 timerQuadpartSecondDivisor real4 1000000.0
 frequency LARGE_INTEGER {{?, ?}}
 pTime LARGE_INTEGER {{?, ?}}
@@ -202,19 +202,10 @@ ConvInputToScalar macro posKey, negKey, rotation
 	sub rsp, 20h
 	mov ecx, negKey
 	call GetKey
+	shl al, 1
 	add rsp, 20h
 	pop rbx
 	sub bl, al
-	push rbx
-	sub rsp, 20h
-	call DeltaTime
-	add rsp, 20h
-	pop rbx
-	movsx rbx, bl
-	cvtsi2ss xmm1, rbx
-	mulss xmm1, xmm0
-	mulss xmm1, real4 ptr[rotationSpeed]
-	cvtss2si rbx, xmm1
 	mov byte ptr [rotation], bl
 endm
 
@@ -416,10 +407,10 @@ mainLoopHead:
 		ConvInputToVec KEYCODE_D, KEYCODE_A
 		vmovups ymmword ptr [cameraInputX], ymm1
 
-		ConvInputToVec KEYCODE_S, KEYCODE_W
-		vmovups ymmword ptr [cameraInputY], ymm1
+		;ConvInputToVec KEYCODE_Q, KEYCODE_E
+		;vmovups ymmword ptr [cameraInputY], ymm1
 
-		ConvInputToVec KEYCODE_Q, KEYCODE_E
+		ConvInputToVec KEYCODE_W, KEYCODE_S
 		vmovups ymmword ptr [cameraInputZ], ymm1
 
 		ConvInputToScalar KEYCODE_LEFT, KEYCODE_RIGHT, camRotationY
@@ -428,7 +419,8 @@ mainLoopHead:
 		lea rcx, LightDirection
 		call RotateVecByInput
 
-		lea rcx, CameraDirection
+		;this works because the x-value of the worldUp vector is always zero and the z value of the world is considered in front of the camera when it is negative, therefore the rotation transformation doesn't need to be reversed.
+		lea rcx, worldUp
 		call RotateVecByInput
 
 		lea rcx, singleSphere

@@ -70,7 +70,7 @@ INSERT_3_TO_2 equ 0e0h
 ;default cube veritces
 align 16
 LightDirection real4 0.3, 1.0, 1.6, 0.0
-CameraDirection real4 0.0, 0.0, -1.0, 0.0
+worldUp real4 0.0, 1.0, 0.0, 0.0
 SingleDefVec verticesZOffset, -2.0
 SingleDefVec halves, 0.5
 SingleDefVec zeroVec, 0.0
@@ -136,7 +136,7 @@ RotateVecByInput proc
 	movups xmmword ptr [rbp - sizeof xmmword], xmm0
 	
 	mov al, camRotationY
-	movups xmm0, xmmword ptr [YAxis]
+	movups xmm0, xmmword ptr [worldUp]
 	call QuatAngleAxis
 	movups xmm1, xmmword ptr [rbp - sizeof xmmword]
 	call QuatMult
@@ -167,7 +167,7 @@ RotateVertices macro STORE_LOCATION, VERTEX_OFFSET_INDEX
 	mov cx, bx
 	shr cx, BITS_IN_BYTE
 	mov al, cl
-	movups xmm0, xmmword ptr [YAxis]
+	movups xmm0, xmmword ptr [worldUp]
 	call QuatAngleAxis
 	movups xmm1, xmmword ptr [MAX_RET_LOC - sizeof ymmword * 4 - sizeof xmmword]
 	call QuatMult
@@ -1228,7 +1228,7 @@ RenderSphere proc
 	movups xmmword ptr [rbp - sizeof xmmword], xmm0
 	
 	mov al, camRotationY
-	movups xmm0, xmmword ptr [YAxis]
+	movups xmm0, xmmword ptr [worldUp]
 	call QuatAngleAxis
 	movups xmm1, xmmword ptr [rbp - sizeof xmmword]
 	call QuatMult
@@ -1543,7 +1543,7 @@ RenderCube proc
 	movups xmm12, xmm0
 	
 	mov al, byte ptr [camRotationY]
-	movups xmm0, xmmword ptr [YAxis]
+	movups xmm0, xmmword ptr [worldUp]
 	call QuatAngleAxis
 	movups xmm1, xmm12
 	call QuatMult
