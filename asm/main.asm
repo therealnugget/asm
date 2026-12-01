@@ -44,7 +44,8 @@ NUM_BITS_IN_QWORD equ sizeof qword * BITS_IN_BYTE
 NUM_BITS_IN_REAL4 equ sizeof real4 * BITS_IN_BYTE
 TIMER_QUADPART_MULTIPLICAND equ 1000000
 FRAME_WAIT_TIME equ 1
-NUM_CUBES equ 5
+NUM_CUBES equ 10
+NUM_SPHERES equ 10
 
 COORD struct
 	X dw 0
@@ -105,7 +106,7 @@ Cube struct
 	rotationX db 0
 	rotationY db 0
 
-	color dw FOREGROUND_BLUE
+	color dw 0
 Cube ends
 
 Sphere struct
@@ -124,13 +125,13 @@ Sphere struct
 	resolution db 1
 Sphere ends
 
-align 16
 cubes dq ?
+spheres dq ?
 align 16
 defaultCube Cube {}
 ;;need to align 16 here so that the first data block of the sphere struct, the "shearVector" is aligned to 16 bytes, as well as the struct itself.
 align 16
-singleSphere Sphere {}
+defaultSphere Sphere {}
 charBuffer dq ?
 stdOutHandle dq ?
 heapHandle dq ?
@@ -155,6 +156,10 @@ ZAxis real4 0.0, 0.0, 1.0, 0.0
 charBufferSize COORD {?, ?}
 cumulativeDeltaTime real4 0.0
 frameCounter real4 0.0
+minEnemyPosX real4 -10.0
+maxEnemyPosX real4 10.0
+minEnemyPosZ real4 -10.0
+maxEnemyPosZ real4 -2.0
 .code
 
 ;takes input from posKey and negKey, subtracts (stack push/poop), stores it in xmm0, multiplies by moveSpeed then broadcasts to ymmReg
@@ -329,7 +334,6 @@ noErrorConsoleBufferSize:
 	
 noConsoleWindowInfoError:
 
-	;multiplied by sizeof byte
 	mov rcx, KEYCODE_MAX
 	call MemAlloc
 	mov qword ptr [pressedKeys], rax
@@ -350,37 +354,91 @@ clearPastKeyLoop:
 	call MemAlloc
 	mov qword ptr [cubes], rax
 
-	mov ecx, NUM_CUBES
+	mov ebx, NUM_CUBES
 cubeDataInitHead:
-	mov ebx, ecx
 
-	mov eax, ecx
-	mov edx, sizeof Cube
-	mul edx
-	mov rdx, qword ptr [cubes]
+		mov eax, ebx
+		mov edx, sizeof Cube
+		mul edx
+		add rax, qword ptr [cubes]
 
-	lea rcx, Cube ptr [rdx + rax - sizeof Cube]
-	mov r12, rcx
-	lea rdx, defaultCube
-	mov r8, sizeof Cube
-	call MemCopy
+		lea rcx, Cube ptr [rax - sizeof Cube]
+		mov r12, rcx
+		lea rdx, defaultCube
+		mov r8, sizeof Cube
+		call MemCopy
 
-	movss xmm0, real4 ptr [negOne]
-	vbroadcastss ymm0, xmm0
-	movss xmm1, real4 ptr [two]
-	vbroadcastss ymm1, xmm1
-	call RandVec3
+		movss xmm0, real4 ptr [minEnemyPosZ]
+		movss xmm1, real4 ptr [maxEnemyPosZ]
+		call RandFloat
+		movss xmm6, xmm0
 
-	mov r9, r12
-	call SetCubePosition
+		movss xmm0, real4 ptr [minEnemyPosX]
+		movss xmm1, real4 ptr [maxEnemyPosX]
+		call RandFloat
+		insertps xmm0, xmm6, INSERT_0_TO_2
+		
 
-	mov rcx, -16
-	mov rdx, 16
-	call RandInt
-	mov (Cube ptr [r12]).color, ax
+		mov r9, r12
+		call SetCubePosition
 
-	mov ecx, ebx
-	loop cubeDataInitHead
+		mov rcx, -16
+		mov rdx, 16
+		call RandInt
+		mov (Cube ptr [r12]).color, ax
+		;or (Cube ptr [r12]).color, FOREGROUND_RED
+
+		dec ebx
+		test ebx, -1
+	jnz cubeDataInitHead
+
+	lea rcx, [sizeof Sphere * NUM_SPHERES]
+	call MemAlloc
+	mov qword ptr [spheres], rax
+
+	SHOW_SPHERES equ 1
+	if SHOW_SPHERES
+	;the following is a bit repetative but i wanted to finish this proof of concept of the randomly generated spheres before moving on quickly so idrc
+	mov ebx, NUM_SPHERES
+sphereDataInitHead:
+		mov eax, ebx
+		mov edx, sizeof Sphere
+		mul edx
+		add rax, qword ptr [spheres]
+		lea rax, Sphere ptr [rax - sizeof sphere]
+		mov r12, rax
+
+		mov r8, sizeof Sphere
+		mov rcx, r12
+		lea rdx, defaultSphere
+		call MemCopy
+
+		mov rcx, -16
+		mov rdx, 16
+		call RandInt
+		mov (Sphere ptr [r12]).color, ax
+
+		movss xmm0, real4 ptr [minEnemyPosZ]
+		movss xmm1, real4 ptr [maxEnemyPosZ]
+		call RandFloat
+		movss real4 ptr (Sphere ptr [r12]).positionZ, xmm0
+
+		movss xmm0, real4 ptr [minEnemyPosX]
+		movss xmm1, real4 ptr [maxEnemyPosX]
+		call RandFloat
+		movss real4 ptr (Sphere ptr [r12]).positionX, xmm0
+
+		movss xmm0, real4 ptr [one]
+		movss xmm1, real4 ptr [two]
+		call RandFloat
+		movss xmm1, real4 ptr (Sphere ptr [r12]).radiusSqr
+		mulss xmm1, xmm0
+		movss real4 ptr (Sphere ptr [r12]).radiusSqr, xmm1
+
+		dec ebx
+		test ebx, -1
+	jnz sphereDataInitHead
+	endif
 
 mainLoopHead:
 
@@ -407,8 +465,8 @@ mainLoopHead:
 		ConvInputToVec KEYCODE_D, KEYCODE_A
 		vmovups ymmword ptr [cameraInputX], ymm1
 
-		;ConvInputToVec KEYCODE_Q, KEYCODE_E
-		;vmovups ymmword ptr [cameraInputY], ymm1
+		ConvInputToVec KEYCODE_Q, KEYCODE_E
+		vmovups ymmword ptr [cameraInputY], ymm1
 
 		ConvInputToVec KEYCODE_W, KEYCODE_S
 		vmovups ymmword ptr [cameraInputZ], ymm1
@@ -423,27 +481,40 @@ mainLoopHead:
 		lea rcx, worldUp
 		call RotateVecByInput
 
-		lea rcx, singleSphere
-		call RenderSphere
-
 		mov ecx, NUM_CUBES
 
 	renderCubeHead:
-		mov ebx, ecx
-		movss xmm0, real4 ptr [cameraInputX]
-		movss xmm1, real4 ptr [cameraInputY]
-		movss xmm2, real4 ptr [cameraInputZ]
+			mov ebx, ecx
+			movss xmm0, real4 ptr [cameraInputX]
+			movss xmm1, real4 ptr [cameraInputY]
+			movss xmm2, real4 ptr [cameraInputZ]
 	
-		mov eax, ecx
-		mov edx, sizeof Cube
-		mul edx
-		mov rdx, qword ptr [cubes]
-		lea rax, Cube ptr [rdx + rax - sizeof Cube]
+			mov eax, ecx
+			mov edx, sizeof Cube
+			mul edx
+			add rax, qword ptr [cubes]
+			lea rax, Cube ptr [rax - sizeof Cube]
 	
-		mov qword ptr [rsp + 32], rax
-		call RenderCube
-		mov ecx, ebx
+			mov qword ptr [rsp + 32], rax
+			call RenderCube
+			mov ecx, ebx
 		loop renderCubeHead
+
+	if SHOW_SPHERES
+		mov ecx, NUM_SPHERES
+	renderSphereHead:
+			mov ebx, ecx
+	
+			mov eax, ecx
+			mov edx, sizeof Sphere
+			mul edx
+			add rax, qword ptr [spheres]
+			lea rcx, Sphere ptr [rax - sizeof Sphere]
+
+			call RenderSphere
+			mov ecx, ebx
+		loop renderSphereHead
+		endif
 
 		mov rcx, stdOutHandle
 		mov rdx, qword ptr [charBuffer]
@@ -483,6 +554,8 @@ mainLoopHead:
 afterMainLoop:
 	movss xmm0, cumulativeDeltaTime
 	divss xmm0, real4 ptr [frameCounter]
+	movss xmm1, real4 ptr [one]
+	divss xmm1, xmm0
 	mov rcx, charBuffer
 	call MemFree
 	mov rsp, rbp

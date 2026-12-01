@@ -9,8 +9,12 @@ ResetPosOrigin macro ymmPosition, ymmIntemediate1, xmmIntermediate1, intGPR, cen
 	vsubps ymmPosition, ymmPosition, ymmIntemediate1
 endm
 
+;xmm0: scale (x, y, z, dummy) (dummy is highest part), r9: ptr to Cube struct data
+ScaleCube proc
+	ret
+ScaleCube endp
 ;;moves a cube to a new location
-;;xmm0: position (x, y, z, dummy) (dummy is highest part), r9: data of cube (Cube struct)
+;;xmm0: position (x, y, z, dummy) (dummy is highest part), r9: ptr to Cube struct data
 SetCubePosition proc
 	push rbp
 	mov rbp, rsp
