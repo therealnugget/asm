@@ -8,6 +8,7 @@
     <None Include="random.inc" />
     <None Include="transformations.inc" />
     <None Include="memory.inc" />
+    <None Include="cars.inc" />
   </ItemGroup>
   <ItemGroup>
     <MASM Include="main.asm" />

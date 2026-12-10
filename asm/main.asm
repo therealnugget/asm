@@ -5,6 +5,7 @@ include input.inc
 include renderer.inc
 include random.inc
 include transformations.inc
+include cars.inc
 extern GetStdHandle: proc
 extern GetProcessHeap: proc
 extern WriteConsoleA: proc
@@ -143,6 +144,8 @@ SingleDefVec cubeScaleVec, 1.0
 SingleDefVec cameraInputX, 0.0
 SingleDefVec cameraInputY, 0.0
 SingleDefVec cameraInputZ, 0.0
+initSpeed real4 10.0
+sprintSpeedAdd real4 25.0
 moveSpeed real4 10.0
 rotationSpeed real4 190.0
 timerQuadpartSecondDivisor real4 1000000.0
@@ -350,6 +353,9 @@ clearPastKeyLoop:
 
 	call SeedRandom
 
+	SHOW_CUBES equ 0
+	if SHOW_CUBES
+
 	lea rcx, [sizeof Cube * NUM_CUBES]
 	call MemAlloc
 	mov qword ptr [cubes], rax
@@ -391,13 +397,14 @@ cubeDataInitHead:
 		dec ebx
 		test ebx, -1
 	jnz cubeDataInitHead
+	endif
 
+	SHOW_SPHERES equ 0
+	if SHOW_SPHERES
 	lea rcx, [sizeof Sphere * NUM_SPHERES]
 	call MemAlloc
 	mov qword ptr [spheres], rax
 
-	SHOW_SPHERES equ 1
-	if SHOW_SPHERES
 	;the following is a bit repetative but i wanted to finish this proof of concept of the randomly generated spheres before moving on quickly so idrc
 	mov ebx, NUM_SPHERES
 sphereDataInitHead:
@@ -462,6 +469,13 @@ mainLoopHead:
 		mov dword ptr [rbx + rcx * sizeof real4 - sizeof real4], FLT_MIN_I
 		loop charAssignHead
 
+		mov ecx, KEYCODE_LSHIFT
+		call GetKey
+		cvtsi2ss xmm0, eax
+		mulss xmm0, real4 ptr [sprintSpeedAdd]
+		addss xmm0, real4 ptr [initSpeed]
+		movss real4 ptr [moveSpeed], xmm0
+
 		ConvInputToVec KEYCODE_D, KEYCODE_A
 		vmovups ymmword ptr [cameraInputX], ymm1
 
@@ -483,6 +497,7 @@ mainLoopHead:
 
 		mov ecx, NUM_CUBES
 
+		if SHOW_CUBES
 	renderCubeHead:
 			mov ebx, ecx
 			movss xmm0, real4 ptr [cameraInputX]
@@ -499,6 +514,7 @@ mainLoopHead:
 			call RenderCube
 			mov ecx, ebx
 		loop renderCubeHead
+		endif
 
 	if SHOW_SPHERES
 		mov ecx, NUM_SPHERES
