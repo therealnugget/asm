@@ -9,22 +9,114 @@ ResetPosOrigin macro ymmPosition, ymmIntemediate1, xmmIntermediate1, intGPR, cen
 	vsubps ymmPosition, ymmPosition, ymmIntemediate1
 endm
 
-;xmm0: scale (x, y, z, dummy) (dummy is highest part), r9: ptr to Cube struct data
+AddPosOrigin macro ymmPosition, ymmIntemediate1, xmmIntermediate1, intGPR, centreOffset
+	movss xmmIntermediate1, real4 ptr [intGPR + sizeof real4 * centreOffset]
+	vbroadcastss ymmIntemediate1, xmmIntermediate1
+	vaddps ymmPosition, ymmPosition, ymmIntemediate1
+endm
+
+RotateCube macro ymmPosition1, ymmPosition2, ymmPosition3
+	vmovups ymmword ptr [rbp - sizeof ymmword * 1], ymmPosition1;;;x
+	vmovups ymmword ptr [rbp - sizeof ymmword * 2], ymmPosition2;;;y
+	vmovups ymmword ptr [rbp - sizeof ymmword * 3], ymmPosition3;;;z
+
+	RotateVertices rbp, rotated_points_loc_scale_cube, 0
+	RotateVertices rbp, rotated_points_loc_scale_cube, 1
+	RotateVertices rbp, rotated_points_loc_scale_cube, 2
+	RotateVertices rbp, rotated_points_loc_scale_cube, 3
+
+	RotateVertices rbp, rotated_points_loc_scale_cube, 4
+	RotateVertices rbp, rotated_points_loc_scale_cube, 5
+	RotateVertices rbp, rotated_points_loc_scale_cube, 6
+	RotateVertices rbp, rotated_points_loc_scale_cube, 7
+	
+	vmovups ymmPosition1, ymmword ptr [rotated_points_loc_scale_cube - sizeof ymmword * 1]
+	vmovups ymmPosition2, ymmword ptr [rotated_points_loc_scale_cube - sizeof ymmword * 2]
+	vmovups ymmPosition3, ymmword ptr [rotated_points_loc_scale_cube - sizeof ymmword * 3]
+endm
+
+;xmm0: scale (x, y, z, dummy) (dummy is highest part), rdx: ptr to Cube struct data
 ScaleCube proc
+	push rbx
+	push r12
+	PushXmm xmm6
+	push rbp
+	mov rbp, rsp
+	sub rsp, sizeof ymmword * 10 + sizeof xmmword
+
+	movups xmm6, xmm0
+	mov r12, rdx
+
+	vmovups ymm0, ymmword ptr (Cube ptr [r12]).xVert
+	vmovups ymm1, ymmword ptr (Cube ptr [r12]).yVert
+	vmovups ymm2, ymmword ptr (Cube ptr [r12]).zVert
+	
+	lea rax, (Cube ptr [r12]).centre
+	ResetPosOrigin ymm0, ymm3, xmm3, rax, 0
+	ResetPosOrigin ymm1, ymm3, xmm3, rax, 1
+	ResetPosOrigin ymm2, ymm3, xmm3, rax, 2
+
+	mov bl, (Cube ptr [r12]).rotationY
+	;negating the rotation to retrieve the initial vertices
+	xor bl, -1
+	inc bl
+
+	shl bx, BITS_IN_BYTE
+	mov bl, (Cube ptr [r12]).rotationX
+	xor bl, -1
+	inc bl
+
+	rotated_points_loc_scale_cube equ rbp - sizeof ymmword * 3
+
+	RotateCube ymm0, ymm1, ymm2
+
+	insertps xmm3, xmm6, INSERT_0_TO_0
+	vbroadcastss ymm3, xmm3
+	vmulps ymm0, ymm0, ymm3
+
+	insertps xmm3, xmm6, INSERT_1_TO_0
+	vbroadcastss ymm3, xmm3
+	vmulps ymm1, ymm1, ymm3
+
+	insertps xmm3, xmm6, INSERT_2_TO_0
+	vbroadcastss ymm3, xmm3
+	vmulps ymm2, ymm2, ymm3
+
+	mov bl, (Cube ptr [r12]).rotationY
+	shl bx, BITS_IN_BYTE
+	mov bl, (Cube ptr [r12]).rotationX
+
+	RotateCube ymm0, ymm1, ymm2
+	
+	lea rax, (Cube ptr [r12]).centre
+	AddPosOrigin ymm0, ymm3, xmm3, rax, 0
+	AddPosOrigin ymm1, ymm3, xmm3, rax, 1
+	AddPosOrigin ymm2, ymm3, xmm3, rax, 2
+
+	vmovups ymmword ptr (Cube ptr [r12]).xVert, ymm0
+	vmovups ymmword ptr (Cube ptr [r12]).yVert, ymm1
+	vmovups ymmword ptr (Cube ptr [r12]).zVert, ymm2
+
+	mov rsp, rbp
+	pop rbp
+	PopXmm xmm6
+	pop r12
+	pop rbx
 	ret
 ScaleCube endp
+
 ;;moves a cube to a new location
-;;xmm0: position (x, y, z, dummy) (dummy is highest part), r9: ptr to Cube struct data
+;;xmm0: position (x, y, z, dummy) (dummy is highest part), rdx: ptr to Cube struct data
 SetCubePosition proc
 	push rbp
 	mov rbp, rsp
 	sub rsp, sizeof xmmword
 	movups xmmword ptr [rsp], xmm6
 
-	lea rax, (Cube ptr [r9]).centre
-	vmovups ymm3, (Cube ptr [r9]).xVert
-	vmovups ymm4, (Cube ptr [r9]).yVert
-	vmovups ymm5, (Cube ptr [r9]).zVert
+	lea rax, (Cube ptr [rdx]).centre
+	vmovups ymm3, (Cube ptr [rdx]).xVert
+	vmovups ymm4, (Cube ptr [rdx]).yVert
+	vmovups ymm5, (Cube ptr [rdx]).zVert
 
 	ResetPosOrigin ymm3, ymm6, xmm6, rax, 0
 	ResetPosOrigin ymm4, ymm6, xmm6, rax, 1
@@ -41,9 +133,9 @@ SetCubePosition proc
 	vaddps ymm4, ymm4, ymm1
 	vaddps ymm5, ymm5, ymm2
 
-	vmovups (Cube ptr [r9]).xVert, ymm3
-	vmovups (Cube ptr [r9]).yVert, ymm4
-	vmovups (Cube ptr [r9]).zVert, ymm5
+	vmovups (Cube ptr [rdx]).xVert, ymm3
+	vmovups (Cube ptr [rdx]).yVert, ymm4
+	vmovups (Cube ptr [rdx]).zVert, ymm5
 
 	movups xmm6, xmmword ptr [rsp]
 	mov rsp, rbp

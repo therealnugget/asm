@@ -103,24 +103,22 @@ LAST_LIGHTING_CHAR real4 15.0
 sphereMagicRadiusValue real4 0.4
 .code
 
-ConvertHorizonPtToVert macro MAX_RET_LOC, VERTEX_OFFSET
-	RestoreVertices
+ConvertHorizonPtToVert macro STORE_LOCATION, MAX_RET_LOC, VERTEX_OFFSET
 
-	vmovups ymmword ptr [MAX_RET_LOC - sizeof ymmword], ymm4
-	vmovups ymmword ptr [MAX_RET_LOC - sizeof ymmword * 2], ymm5
-	vmovups ymmword ptr [MAX_RET_LOC - sizeof ymmword * 3], ymm6
-
-	mov eax, dword ptr [MAX_RET_LOC - sizeof ymmword + VERTEX_OFFSET]
+	mov eax, dword ptr [STORE_LOCATION - sizeof ymmword + VERTEX_OFFSET]
 	;load x vertex from ymm4 into MAX_RET_LOC - sizeof ymmword * 4
 	mov real4 ptr [MAX_RET_LOC - sizeof ymmword * 4], eax
-	mov eax, dword ptr [MAX_RET_LOC - sizeof ymmword * 2 + VERTEX_OFFSET]
+
+	mov eax, dword ptr [STORE_LOCATION - sizeof ymmword * 2 + VERTEX_OFFSET]
 	;load y vertex from ymm5 into MAX_RET_LOC - sizeof ymmword * 4 + sizeof real4
 	mov real4 ptr [MAX_RET_LOC - sizeof ymmword * 4 + sizeof real4 * 1], eax
-	mov eax, dword ptr [MAX_RET_LOC - sizeof ymmword * 3 + VERTEX_OFFSET]
+
+	mov eax, dword ptr [STORE_LOCATION - sizeof ymmword * 3 + VERTEX_OFFSET]
 	;load z vertex from ymm6 into MAX_RET_LOC - sizeof ymmword * 4 + sizeof real4 * 2
 	mov real4 ptr [MAX_RET_LOC - sizeof ymmword * 4 + sizeof real4 * 2], eax
 	
-	movups xmm1, xmmword ptr [MAX_RET_LOC - sizeof ymmword * 4];now x vertex is in xmm1, y vertex is in xmm1 + sizeof real4, and z vertex is in xmm1 + sizeof real4 * 2, last real4 part is dummy memory.
+	;now x vertex is in xmm1, y vertex is in xmm1 + sizeof real4, and z vertex is in xmm1 + sizeof real4 * 2, last real4 part is dummy memory.
+	movups xmm1, xmmword ptr [MAX_RET_LOC - sizeof ymmword * 4]
 endm
 
 ;rcx: the location of the vector to rotate
@@ -153,7 +151,7 @@ RotateVecByInput proc
 RotateVecByInput endp
 
 ;;rbx (dummyByte, dummyByte, dummyByte, dummyByte, dummyByte, dummyByte, camRotationY, camRotationX)
-RotateVertices macro STORE_LOCATION, VERTEX_OFFSET_INDEX
+RotateVertices macro ROTATE_POINTS_LOC, STORE_LOCATION, VERTEX_OFFSET_INDEX
 
 	MAX_RET_LOC equ STORE_LOCATION - sizeof ymmword * 3
 	
@@ -184,7 +182,7 @@ RotateVertices macro STORE_LOCATION, VERTEX_OFFSET_INDEX
 	;movups xmm1, xmmword ptr [MAX_RET_LOC - sizeof ymmword * 4 - sizeof xmmword]
 	;call QuatMult
 
-	ConvertHorizonPtToVert MAX_RET_LOC, VERTEX_OFFSET_INDEX * sizeof real4
+	ConvertHorizonPtToVert ROTATE_POINTS_LOC, MAX_RET_LOC, VERTEX_OFFSET_INDEX * sizeof real4
 
 	call QuatMultVec
 	vmovups ymmword ptr [rsp], ymm0
@@ -194,18 +192,6 @@ RotateVertices macro STORE_LOCATION, VERTEX_OFFSET_INDEX
 	mov dword ptr [STORE_LOCATION + VERTEX_OFFSET_INDEX * sizeof real4 - sizeof ymmword * 2], eax
 	mov eax, dword ptr [rsp + sizeof real4 * 2]
 	mov dword ptr [STORE_LOCATION + VERTEX_OFFSET_INDEX * sizeof real4 - sizeof ymmword * 3], eax
-endm
-
-RestoreDefaultPoints macro
-	vmovups ymm4, ymmword ptr [cubeVerticesX]
-	vmovups ymm5, ymmword ptr [cubeVerticesY]
-	vmovups ymm6, ymmword ptr [cubeVerticesZ]
-endm
-
-RestoreVertices macro
-	vmovups ymm4, ymmword ptr [rbp - sizeof ymmword * 1]
-	vmovups ymm5, ymmword ptr [rbp - sizeof ymmword * 2]
-	vmovups ymm6, ymmword ptr [rbp - sizeof ymmword * 3]
 endm
 
 
@@ -1422,7 +1408,7 @@ endFunc:
 RenderSphere endp
 
 ;;renders a cube adjusted for input
-;;xmm0: input x(real4), xmm1: input y(real4), xmm2: input z (real4), stack param: data of cube (Cube struct)
+;;stack param: data of cube (Cube struct)
 RenderCube proc
 
 	push rbx
@@ -1459,9 +1445,6 @@ RenderCube proc
 	vmovups ymmword ptr [rbp - sizeof ymmword * 1], ymm4;;;x
 	vmovups ymmword ptr [rbp - sizeof ymmword * 2], ymm5;;;y
 	vmovups ymmword ptr [rbp - sizeof ymmword * 3], ymm6;;;z
-	movss xmm13, xmm0
-	movss xmm14, xmm1
-	movss xmm15, xmm2
 
 	rotated_points_loc equ rbp - sizeof ymmword * 3
 
@@ -1469,23 +1452,23 @@ RenderCube proc
 	shl bx, BITS_IN_BYTE
 	mov bl, (Cube ptr [rax]).rotationX
 	
-	RotateVertices rotated_points_loc, 0
-	RotateVertices rotated_points_loc, 1
-	RotateVertices rotated_points_loc, 2
-	RotateVertices rotated_points_loc, 3
+	RotateVertices rbp, rotated_points_loc, 0
+	RotateVertices rbp, rotated_points_loc, 1
+	RotateVertices rbp, rotated_points_loc, 2
+	RotateVertices rbp, rotated_points_loc, 3
 	
-	RotateVertices rotated_points_loc, 4
-	RotateVertices rotated_points_loc, 5
-	RotateVertices rotated_points_loc, 6
-	RotateVertices rotated_points_loc, 7
+	RotateVertices rbp, rotated_points_loc, 4
+	RotateVertices rbp, rotated_points_loc, 5
+	RotateVertices rbp, rotated_points_loc, 6
+	RotateVertices rbp, rotated_points_loc, 7
 	
 	vmovups ymm4, ymmword ptr [rotated_points_loc - sizeof ymmword * 1]
 	vmovups ymm5, ymmword ptr [rotated_points_loc - sizeof ymmword * 2]
 	vmovups ymm6, ymmword ptr [rotated_points_loc - sizeof ymmword * 3]
 	
-	movss xmm0, xmm13
-	movss xmm1, xmm14
-	movss xmm2, xmm15
+	movss xmm0, real4 ptr [cameraInputX]
+	movss xmm1, real4 ptr [cameraInputY]
+	movss xmm2, real4 ptr [cameraInputZ]
 	vbroadcastss ymm0, xmm0
 	vbroadcastss ymm1, xmm1
 	vbroadcastss ymm2, xmm2
@@ -1517,23 +1500,23 @@ RenderCube proc
 	shl bx, BITS_IN_BYTE
 	mov bl, byte ptr [camRotationX]
 	
-	RotateVertices rotated_points_loc, 0
-	RotateVertices rotated_points_loc, 1
-	RotateVertices rotated_points_loc, 2
-	RotateVertices rotated_points_loc, 3
+	RotateVertices rbp, rotated_points_loc, 0
+	RotateVertices rbp, rotated_points_loc, 1
+	RotateVertices rbp, rotated_points_loc, 2
+	RotateVertices rbp, rotated_points_loc, 3
 	
-	RotateVertices rotated_points_loc, 4
-	RotateVertices rotated_points_loc, 5
-	RotateVertices rotated_points_loc, 6
-	RotateVertices rotated_points_loc, 7
+	RotateVertices rbp, rotated_points_loc, 4
+	RotateVertices rbp, rotated_points_loc, 5
+	RotateVertices rbp, rotated_points_loc, 6
+	RotateVertices rbp, rotated_points_loc, 7
 	
-	movss xmm0, xmm13
+	movss xmm0, real4 ptr [cameraInputX]
 
 	mov rax, qword ptr [CUBE_DATA_PARAM_LOC]
 	movups xmm13, (Cube ptr [rax]).centre
 
-	insertps xmm0, xmm14, INSERT_0_TO_1
-	insertps xmm0, xmm15, INSERT_0_TO_2
+	insertps xmm0, real4 ptr [cameraInputY], INSERT_0_TO_1
+	insertps xmm0, real4 ptr [cameraInputZ], INSERT_0_TO_2
 	addps xmm13, xmm0
 
 	mov al, byte ptr [camRotationX]
@@ -1552,7 +1535,7 @@ RenderCube proc
 
 	mov rax, qword ptr [CUBE_DATA_PARAM_LOC]
 	movups (Cube ptr [rax]).centre, xmm0
-
+	
 	vmovups ymm4, ymmword ptr [rotated_points_loc - sizeof ymmword * 1]
 	vmovups ymm5, ymmword ptr [rotated_points_loc - sizeof ymmword * 2]
 	vmovups ymm6, ymmword ptr [rotated_points_loc - sizeof ymmword * 3]

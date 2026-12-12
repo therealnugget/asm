@@ -107,7 +107,7 @@ Cube struct
 	rotationX db 0
 	rotationY db 0
 
-	color dw 0
+	color dw FOREGROUND_RED
 Cube ends
 
 Sphere struct
@@ -146,12 +146,13 @@ SingleDefVec cameraInputY, 0.0
 SingleDefVec cameraInputZ, 0.0
 initSpeed real4 10.0
 sprintSpeedAdd real4 25.0
-moveSpeed real4 10.0
-rotationSpeed real4 190.0
+moveSpeed real4 50.0
 timerQuadpartSecondDivisor real4 1000000.0
 frequency LARGE_INTEGER {{?, ?}}
 pTime LARGE_INTEGER {{?, ?}}
 cTime LARGE_INTEGER {{?, ?}}
+pTimeWait LARGE_INTEGER {{?, ?}}
+cTimeWait LARGE_INTEGER {{?, ?}}
 align 16
 XAxis real4 1.0, 0.0, 0.0, 0.0
 YAxis real4 0.0, 1.0, 0.0, 0.0
@@ -163,6 +164,8 @@ minEnemyPosX real4 -10.0
 maxEnemyPosX real4 10.0
 minEnemyPosZ real4 -10.0
 maxEnemyPosZ real4 -2.0
+frameWaitTimeF real4 0.005
+mainCarModel dq 0
 .code
 
 ;takes input from posKey and negKey, subtracts (stack push/poop), stores it in xmm0, multiplies by moveSpeed then broadcasts to ymmReg
@@ -246,6 +249,24 @@ DeltaTime proc
 	divss xmm0, xmm1
 	ret
 DeltaTime endp
+
+;returns delta time in xmm0
+DeltaTimeWait proc
+	lea rcx, cTimeWait
+	sub rsp, 20h
+	call QueryPerformanceCounter
+	add rsp, 20h
+	mov rax, qword ptr [cTimeWait]
+	sub rax, qword ptr [pTimeWait]
+	mov rdx, TIMER_QUADPART_MULTIPLICAND
+	mul rdx
+	cvtsi2ss xmm0, rax
+	cvtsi2ss xmm1, qword ptr [frequency]
+	divss xmm0, xmm1
+	movss xmm1, timerQuadpartSecondDivisor
+	divss xmm0, xmm1
+	ret
+DeltaTimeWait endp
 
 main proc
 
@@ -353,6 +374,18 @@ clearPastKeyLoop:
 
 	call SeedRandom
 
+	mov rcx, sizeof xmmword
+	call MemAlloc
+	movups xmm0, xmmword ptr [oneVec]
+	insertps xmm0, real4 ptr [two], INSERT_0_TO_0
+	movups xmmword ptr [rax], xmm0
+	mov rdx, rax
+	mov rcx, 1
+	xor r8, r8
+	xor r9, r9
+	call MakeModel
+	mov qword ptr [mainCarModel], rax
+
 	SHOW_CUBES equ 0
 	if SHOW_CUBES
 
@@ -384,8 +417,7 @@ cubeDataInitHead:
 		call RandFloat
 		insertps xmm0, xmm6, INSERT_0_TO_2
 		
-
-		mov r9, r12
+		mov rdx, r12
 		call SetCubePosition
 
 		mov rcx, -16
@@ -500,9 +532,6 @@ mainLoopHead:
 		if SHOW_CUBES
 	renderCubeHead:
 			mov ebx, ecx
-			movss xmm0, real4 ptr [cameraInputX]
-			movss xmm1, real4 ptr [cameraInputY]
-			movss xmm2, real4 ptr [cameraInputZ]
 	
 			mov eax, ecx
 			mov edx, sizeof Cube
@@ -515,6 +544,9 @@ mainLoopHead:
 			mov ecx, ebx
 		loop renderCubeHead
 		endif
+
+		mov rcx, mainCarModel
+		call RenderModel
 
 	if SHOW_SPHERES
 		mov ecx, NUM_SPHERES
@@ -564,8 +596,17 @@ mainLoopHead:
 		lea rcx, pTime
 		call QueryPerformanceCounter
 
-		mov ecx, FRAME_WAIT_TIME
-		call Sleep
+		lea rcx, pTimeWait
+		call QueryPerformanceCounter
+
+		;mov ecx, FRAME_WAIT_TIME
+		;call Sleep
+	waitTimeHead:
+		call DeltaTimeWait
+		comiss xmm0, real4 ptr [frameWaitTimeF]
+		jae mainLoopHead
+		jmp waitTimeHead
+		
 	jmp mainLoopHead
 afterMainLoop:
 	movss xmm0, cumulativeDeltaTime
