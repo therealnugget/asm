@@ -45,8 +45,6 @@ NUM_BITS_IN_QWORD equ sizeof qword * BITS_IN_BYTE
 NUM_BITS_IN_REAL4 equ sizeof real4 * BITS_IN_BYTE
 TIMER_QUADPART_MULTIPLICAND equ 1000000
 FRAME_WAIT_TIME equ 1
-NUM_CUBES equ 10
-NUM_SPHERES equ 10
 
 COORD struct
 	X dw 0
@@ -107,7 +105,7 @@ Cube struct
 	rotationX db 0
 	rotationY db 0
 
-	color dw FOREGROUND_RED
+	color dw FOREGROUND_RED OR FOREGROUND_INTENSITY
 Cube ends
 
 Sphere struct
@@ -120,14 +118,12 @@ Sphere struct
 
 	radiusSqr real4 800.0
 
-	color dw FOREGROUND_GREEN
+	color dw FOREGROUND_INTENSITY
 
 	;the lower this is, the higher the resolution of the sphere. 2 would be half resolution, 3 a third, and so on.
-	resolution db 1
+	resolution db 3
 Sphere ends
 
-cubes dq ?
-spheres dq ?
 align 16
 defaultCube Cube {}
 ;;need to align 16 here so that the first data block of the sphere struct, the "shearVector" is aligned to 16 bytes, as well as the struct itself.
@@ -160,12 +156,18 @@ ZAxis real4 0.0, 0.0, 1.0, 0.0
 charBufferSize COORD {?, ?}
 cumulativeDeltaTime real4 0.0
 frameCounter real4 0.0
-minEnemyPosX real4 -10.0
-maxEnemyPosX real4 10.0
-minEnemyPosZ real4 -10.0
-maxEnemyPosZ real4 -2.0
 frameWaitTimeF real4 0.005
 mainCarModel dq 0
+bIsFirstFrame db -1
+initRotationX db 25
+align 16
+carBodyScale real4 1.0, 0.4, 2.0, 1.0
+carBodyPosition real4 0.0, -2.5, -2.7, 0.0
+wheelRelPosition real4 -0.5, 0.0, -0.6, 0.0
+				 real4 -0.5, 0.0,  0.6, 0.0
+				 real4  0.5, 0.0, -0.6, 0.0
+				 real4  0.5, 0.0,  0.6, 0.0
+wheelScale real4 0.35, 0.35, 0.35, 0.35
 .code
 
 ;takes input from posKey and negKey, subtracts (stack push/poop), stores it in xmm0, multiplies by moveSpeed then broadcasts to ymmReg
@@ -374,110 +376,31 @@ clearPastKeyLoop:
 
 	call SeedRandom
 
-	mov rcx, sizeof xmmword
-	call MemAlloc
-	movups xmm0, xmmword ptr [oneVec]
-	insertps xmm0, real4 ptr [two], INSERT_0_TO_0
-	movups xmmword ptr [rax], xmm0
-	mov rdx, rax
+	NUM_WHEELS equ 4
+	mov ecx, NUM_WHEELS
+addWheelPosition:
+		mov rax, rcx
+		mov r8, sizeof xmmword
+		mul r8
+		lea rdx, wheelRelPosition
+		movups xmm0, xmmword ptr [rdx + rax - sizeof xmmword]
+		addps xmm0, xmmword ptr [carBodyPosition]
+		movups xmmword ptr [rdx + rax - sizeof xmmword], xmm0
+	loop addWheelPosition
+
 	mov rcx, 1
-	xor r8, r8
-	xor r9, r9
+	lea rdx, carBodyScale
+	mov r8, NUM_WHEELS
+	lea r9, wheelScale
+	sub rsp, 16
+	lea rax, carBodyPosition
+	mov qword ptr [rsp + 32], rax
+	lea rax, wheelRelPosition
+	mov qword ptr [rsp + 32 + 8], rax
+
 	call MakeModel
+	add rsp, 16
 	mov qword ptr [mainCarModel], rax
-
-	SHOW_CUBES equ 0
-	if SHOW_CUBES
-
-	lea rcx, [sizeof Cube * NUM_CUBES]
-	call MemAlloc
-	mov qword ptr [cubes], rax
-
-	mov ebx, NUM_CUBES
-cubeDataInitHead:
-
-		mov eax, ebx
-		mov edx, sizeof Cube
-		mul edx
-		add rax, qword ptr [cubes]
-
-		lea rcx, Cube ptr [rax - sizeof Cube]
-		mov r12, rcx
-		lea rdx, defaultCube
-		mov r8, sizeof Cube
-		call MemCopy
-
-		movss xmm0, real4 ptr [minEnemyPosZ]
-		movss xmm1, real4 ptr [maxEnemyPosZ]
-		call RandFloat
-		movss xmm6, xmm0
-
-		movss xmm0, real4 ptr [minEnemyPosX]
-		movss xmm1, real4 ptr [maxEnemyPosX]
-		call RandFloat
-		insertps xmm0, xmm6, INSERT_0_TO_2
-		
-		mov rdx, r12
-		call SetCubePosition
-
-		mov rcx, -16
-		mov rdx, 16
-		call RandInt
-		mov (Cube ptr [r12]).color, ax
-		;or (Cube ptr [r12]).color, FOREGROUND_RED
-
-		dec ebx
-		test ebx, -1
-	jnz cubeDataInitHead
-	endif
-
-	SHOW_SPHERES equ 0
-	if SHOW_SPHERES
-	lea rcx, [sizeof Sphere * NUM_SPHERES]
-	call MemAlloc
-	mov qword ptr [spheres], rax
-
-	;the following is a bit repetative but i wanted to finish this proof of concept of the randomly generated spheres before moving on quickly so idrc
-	mov ebx, NUM_SPHERES
-sphereDataInitHead:
-		mov eax, ebx
-		mov edx, sizeof Sphere
-		mul edx
-		add rax, qword ptr [spheres]
-		lea rax, Sphere ptr [rax - sizeof sphere]
-		mov r12, rax
-
-		mov r8, sizeof Sphere
-		mov rcx, r12
-		lea rdx, defaultSphere
-		call MemCopy
-
-		mov rcx, -16
-		mov rdx, 16
-		call RandInt
-		mov (Sphere ptr [r12]).color, ax
-
-		movss xmm0, real4 ptr [minEnemyPosZ]
-		movss xmm1, real4 ptr [maxEnemyPosZ]
-		call RandFloat
-		movss real4 ptr (Sphere ptr [r12]).positionZ, xmm0
-
-		movss xmm0, real4 ptr [minEnemyPosX]
-		movss xmm1, real4 ptr [maxEnemyPosX]
-		call RandFloat
-		movss real4 ptr (Sphere ptr [r12]).positionX, xmm0
-
-		movss xmm0, real4 ptr [one]
-		movss xmm1, real4 ptr [two]
-		call RandFloat
-		movss xmm1, real4 ptr (Sphere ptr [r12]).radiusSqr
-		mulss xmm1, xmm0
-		movss real4 ptr (Sphere ptr [r12]).radiusSqr, xmm1
-
-		dec ebx
-		test ebx, -1
-	jnz sphereDataInitHead
-	endif
 
 mainLoopHead:
 
@@ -493,11 +416,13 @@ mainLoopHead:
 		mov rbx, qword ptr [zBuffer]
 		mov rax, qword ptr [charBuffer]
 		mov ecx, dword ptr [maxCharValue]
-		mov dl, "'"
+		mov dl, " "
 
 	charAssignHead:
 		mov byte ptr [rax + rcx * sizeof CHAR_INFO - sizeof CHAR_INFO], dl
-		mov word ptr [rax + rcx * sizeof CHAR_INFO - sizeof CHAR_INFO + sizeof word], FOREGROUND_INTENSITY
+		mov word ptr [rax + rcx * sizeof CHAR_INFO - sizeof CHAR_INFO + sizeof word], BACKGROUND_INTENSITY
+		or word ptr [rax + rcx * sizeof CHAR_INFO - sizeof CHAR_INFO + sizeof word], BACKGROUND_BLUE
+		or word ptr [rax + rcx * sizeof CHAR_INFO - sizeof CHAR_INFO + sizeof word], BACKGROUND_GREEN
 		mov dword ptr [rbx + rcx * sizeof real4 - sizeof real4], FLT_MIN_I
 		loop charAssignHead
 
@@ -519,6 +444,11 @@ mainLoopHead:
 
 		ConvInputToScalar KEYCODE_LEFT, KEYCODE_RIGHT, camRotationY
 		ConvInputToScalar KEYCODE_DOWN, KEYCODE_UP, camRotationX
+		
+		mov al, byte ptr [bIsFirstFrame]
+		and al, byte ptr [initRotationX]
+		add byte ptr [camRotationX], al
+		mov byte ptr [bIsFirstFrame], 0
 
 		lea rcx, LightDirection
 		call RotateVecByInput
@@ -527,42 +457,8 @@ mainLoopHead:
 		lea rcx, worldUp
 		call RotateVecByInput
 
-		mov ecx, NUM_CUBES
-
-		if SHOW_CUBES
-	renderCubeHead:
-			mov ebx, ecx
-	
-			mov eax, ecx
-			mov edx, sizeof Cube
-			mul edx
-			add rax, qword ptr [cubes]
-			lea rax, Cube ptr [rax - sizeof Cube]
-	
-			mov qword ptr [rsp + 32], rax
-			call RenderCube
-			mov ecx, ebx
-		loop renderCubeHead
-		endif
-
 		mov rcx, mainCarModel
 		call RenderModel
-
-	if SHOW_SPHERES
-		mov ecx, NUM_SPHERES
-	renderSphereHead:
-			mov ebx, ecx
-	
-			mov eax, ecx
-			mov edx, sizeof Sphere
-			mul edx
-			add rax, qword ptr [spheres]
-			lea rcx, Sphere ptr [rax - sizeof Sphere]
-
-			call RenderSphere
-			mov ecx, ebx
-		loop renderSphereHead
-		endif
 
 		mov rcx, stdOutHandle
 		mov rdx, qword ptr [charBuffer]

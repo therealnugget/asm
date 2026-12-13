@@ -69,7 +69,7 @@ INSERT_3_TO_2 equ 0e0h
 
 ;default cube veritces
 align 16
-LightDirection real4 0.3, 1.0, 1.6, 0.0
+LightDirection real4 0.3, -1.0, 1.6, 0.0
 worldUp real4 0.0, 1.0, 0.0, 0.0
 SingleDefVec verticesZOffset, -2.0
 SingleDefVec halves, 0.5
@@ -92,15 +92,14 @@ CubeFaceIndexBuffer db 6, 2, 1
 					db 7, 6, 5
 					db 2, 3, 0
 					db 0, 1, 2
-LightingOffset real4 0.3
-LightingScale real4 0.55
+LightingOffset real4 0.15
+NormalLightingScale real4 1.4
 camRotationX db 0
 camRotationY db 0
 zBuffer dq ?
-;LIGHTING_CHARS db '@', '%', '&', '$', '#', '*', '+', ',', '!', '.', '`'
 LIGHTING_CHARS db '`', '.', '!', ',', '-', '+', '*', '|', '[', '\', '#', '$', '?', '&', '%', '@'
 LAST_LIGHTING_CHAR real4 15.0
-sphereMagicRadiusValue real4 0.4
+sphereMagicRadiusValue real4 0.2
 .code
 
 ConvertHorizonPtToVert macro STORE_LOCATION, MAX_RET_LOC, VERTEX_OFFSET
@@ -902,7 +901,9 @@ rasterizeYHead:
 
 		movss xmm3, real4 ptr [rbp - MAX_RASTERIZE_REAL4_LOC - sizeof ymmword - sizeof real4 * 5]
 
-		addss xmm1, real4 ptr [rbp - SURFACE_NORMAL_LIGHT_CALC_LOC]
+		movss xmm0, real4 ptr [rbp - SURFACE_NORMAL_LIGHT_CALC_LOC]
+		mulss xmm0, real4 ptr [NormalLightingScale]
+		addss xmm1, xmm0
 		mulss xmm1, real4 ptr [oneHalf]
 		addss xmm1, real4 ptr [LightingOffset]
 		minss xmm1, real4 ptr [one]

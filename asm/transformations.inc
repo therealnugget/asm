@@ -35,6 +35,14 @@ RotateCube macro ymmPosition1, ymmPosition2, ymmPosition3
 	vmovups ymmPosition3, ymmword ptr [rotated_points_loc_scale_cube - sizeof ymmword * 3]
 endm
 
+;xmm0: scale (real4), rdx: ptr to Sphere struct data
+ScaleSphere proc
+	movss xmm1, real4 ptr (Sphere ptr [rdx]).radiusSqr
+	mulss xmm0, xmm1
+	movss real4 ptr (Sphere ptr [rdx]).radiusSqr, xmm0
+	ret
+ScaleSphere endp
+
 ;xmm0: scale (x, y, z, dummy) (dummy is highest part), rdx: ptr to Cube struct data
 ScaleCube proc
 	push rbx
@@ -111,7 +119,7 @@ SetCubePosition proc
 	push rbp
 	mov rbp, rsp
 	sub rsp, sizeof xmmword
-	movups xmmword ptr [rsp], xmm6
+	movups xmmword ptr [rbp - sizeof xmmword], xmm6
 
 	lea rax, (Cube ptr [rdx]).centre
 	vmovups ymm3, (Cube ptr [rdx]).xVert
@@ -137,9 +145,19 @@ SetCubePosition proc
 	vmovups (Cube ptr [rdx]).yVert, ymm4
 	vmovups (Cube ptr [rdx]).zVert, ymm5
 
-	movups xmm6, xmmword ptr [rsp]
+	movups xmm6, xmmword ptr [rbp - sizeof xmmword]
 	mov rsp, rbp
 	pop rbp
 	ret
 SetCubePosition endp
+
+;;moves a sphere to a new location
+SetSpherePosition macro xmmNewPosition, GPRSphereData
+	movss (Sphere ptr [GPRSphereData]).positionX, xmmNewPosition
+	insertps xmmNewPosition, xmmNewPosition, INSERT_1_TO_0
+	movss (Sphere ptr [GPRSphereData]).positionY, xmmNewPosition
+	insertps xmmNewPosition, xmmNewPosition, INSERT_2_TO_0
+	movss (Sphere ptr [GPRSphereData]).positionZ, xmmNewPosition
+endm
+
 endif
