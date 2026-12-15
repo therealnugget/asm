@@ -9,6 +9,8 @@
     <None Include="transformations.inc" />
     <None Include="memory.inc" />
     <None Include="cars.inc" />
+    <None Include="track.inc" />
+    <None Include="player.inc" />
   </ItemGroup>
   <ItemGroup>
     <MASM Include="main.asm" />

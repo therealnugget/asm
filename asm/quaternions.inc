@@ -17,6 +17,7 @@ NEQU_VEC_CMP_SS equ 4h
 EQU_VEC_CMP_SS equ 0h
 LESS_EQU_VEC_CMP equ 2h
 LESS_VEC_CMP equ 1h
+LESS_VEC_CMP_SS equ 1h
 GREATER_VEC_CMP equ 6h
 NOT_EQU_VEC_CMP equ 4h
 EQU_VEC_CMP equ 0h
@@ -149,7 +150,8 @@ QuatLength endp
 ;normalizes quaternion in xmm0
 QuatNormalize proc
 	dpps xmm0, xmm0, QUATERNION_DOT_MASK
-	vcmpss xmm2, xmm0, real4 ptr [zero], GREATER_VEC_CMP
+	xorpd xmm2, xmm2
+	cmpss xmm2, xmm0, LESS_VEC_CMP
 	vbroadcastss xmm2, xmm2
 	rsqrtss xmm1, xmm0
 	vbroadcastss xmm1, xmm1
@@ -298,7 +300,8 @@ QuatAxis endp
 Vec3Normalize proc
 	movaps xmm1, xmm0
 	Vector3Dot xmm0, xmm0
-	vcmpss xmm2, xmm0, real4 ptr [zero], GREATER_VEC_CMP
+	xorpd xmm2, xmm2
+	cmpss xmm2, xmm0, LESS_VEC_CMP
 	vbroadcastss xmm2, xmm2
 	rsqrtss xmm0, xmm0
 	vbroadcastss xmm0, xmm0
@@ -311,7 +314,8 @@ Vec3Normalize endp
 Vec3NormalizeMacro macro xmmVec, xmmInt1, xmmInt2
 	movaps xmmInt1, xmmVec
 	Vector3Dot xmmVec, xmmVec
-	vcmpss xmmInt2, xmmVec, real4 ptr [zero], GREATER_VEC_CMP
+	xorpd xmmInt2, xmmInt2
+	cmpss xmmInt2, xmmVec, LESS_VEC_CMP
 	vbroadcastss xmmInt2, xmmInt2
 	rsqrtss xmmVec, xmmVec
 	vbroadcastss xmmVec, xmmVec

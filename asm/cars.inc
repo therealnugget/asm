@@ -38,6 +38,7 @@ endm
 
 .code
 ;rcx: num cubes (qword), rdx: cube scales (xmmword ptr), r8: num spheres (qword), r9: sphere scales (real4 ptr where each element is one real4), stack param #1: cube positions (xmmword ptr), stack param #2: sphere positions (xmmword ptr)
+;returns ptr to model in rax.
 MakeModel proc
 	;accounting for return addr
 	mov qword ptr [rsp + 8], rcx
@@ -66,6 +67,36 @@ noNumError:
 	mov rbp, rsp
 
 	sub rsp, sizeof qword + 20h
+
+	mov rcx, qword ptr [numModels]
+	inc rcx
+	mov qword ptr [numModels], rcx
+
+	cmp rcx, qword ptr [modelsCapacity]
+	jle noResize
+
+	mov rcx, qword ptr [modelsCapacity]
+	test rcx, -1
+	setz al
+	add cl, al
+	shl rcx, 1
+	mov qword ptr [modelsCapacity], rcx
+
+	lea rcx, [rcx * sizeof qword]
+	call MemAlloc
+
+	mov rcx, rax
+	mov rbx, rcx
+	mov rdx, qword ptr [allModels]
+	mov r8, qword ptr [modelsCapacity]
+	lea r8, [r8 * sizeof qword]
+	call MemCopy
+	
+	mov rcx, qword ptr [allModels]
+	call MemFree
+	mov qword ptr [allModels], rbx
+	
+noResize:
 
 	mov ecx, sizeof model
 	call MemAlloc
@@ -162,7 +193,16 @@ noCubeInit:
 	loop sphereInitHead
 noSphereInit:
 	
-	mov rax, qword ptr [rbp - sizeof qword]
+	mov rbx, qword ptr [rbp - sizeof qword]
+
+	mov rcx, qword ptr [allModels]
+	mov rdx, qword ptr [numModels]
+	lea rcx, [rcx + rdx * sizeof qword - sizeof qword]
+	lea rdx, qword ptr [rbp - sizeof qword]
+	mov r8, sizeof qword
+	call MemCopy
+
+	mov rax, rbx
 	
 	mov rsp, rbp
 	pop rbx

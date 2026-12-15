@@ -21,6 +21,7 @@ DESTROY_HIGH_WORD equ 0ffffh
 ADD_HIGH_WORD equ 0ffff0000h
 SIGN_BIT_WORD equ 8000h
 CUBE_INDEX_BUFFER_NUM_TRI equ 6 * 2
+FACE_INDEX_BUFFER_NUM_TRI equ 2
 SPHERE_COORD_EXTRAPOLATE_RES equ 4
 NUM_NON_VOLATILE_XMM equ 10
 
@@ -92,8 +93,10 @@ CubeFaceIndexBuffer db 6, 2, 1
 					db 7, 6, 5
 					db 2, 3, 0
 					db 0, 1, 2
-LightingOffset real4 0.15
-NormalLightingScale real4 1.4
+FaceIndexBuffer db 4, 5, 1
+					db 1, 0, 4
+LightingOffset real4 0.1
+NormalLightingScale real4 0.85
 camRotationX db 0
 camRotationY db 0
 zBuffer dq ?
@@ -504,13 +507,13 @@ CalcLighting macro xmmArea, xmmIntermediate, xmmIntermediate2, zLocation, yLocat
 
 endm
 
-ClampToScreenBounds macro xmmClamp, xmmInt1, maxScreen
-	movzx xmmInt1, word ptr [maxScreen]
-	cmp xmmClamp, xmmInt1
-	cmovg xmmClamp, xmmInt1
-	xor xmmInt1, xmmInt1
-	cmp xmmClamp, xmmInt1
-	cmovl xmmClamp, xmmInt1
+ClampToScreenBounds macro GPRClamp, GPRInt1, maxScreen
+	movzx GPRInt1, word ptr [maxScreen]
+	cmp GPRClamp, GPRInt1
+	cmovg GPRClamp, GPRInt1
+	xor GPRInt1, GPRInt1
+	cmp GPRClamp, GPRInt1
+	cmovl GPRClamp, GPRInt1
 endm
 
 PushXmm macro xmmReg
@@ -551,7 +554,7 @@ endm
 
 ;rcx: the first two screen triangle vertices (x1, y1, x2, y2), rdx: the last screen triangle vertex (yWorld3Real4HighPart, yWorld3Real4LowPart, x3, y3). in other words, the registers store the vertex data BACKWARDS for caller simplification so that we can shift the vertices into the registers. (x1, x2, etc. are words, z1, z2, xWorld1, yWorld1, etc. are single-precision floating point values)
 ;ymm2:  (xW3, yW2, xW2, yW1, xW1, z3, z2, z1), (where xWorld3 is the lowest real4)
-;stack param #1: color of triangle
+;stack param #1: color of triangle, stack param #2: 
 RasterizeTri proc
 	push rbp
 	mov rbp, rsp
@@ -594,7 +597,7 @@ RasterizeTri proc
 	cvtsi2ss xmm0, r9d
 	insertps xmm0, xmm0, INSERT_0_TO_1
 
-	;comparing words here because the max data size is word, but moving in the double word because we need to back-exted the sign
+	;comparing words here because the max data size is word, but moving in the double word because we need to extend the sign
 	mov r12d, r11d
 	cmp r11w, r9w
 	;r11d: min(y1, y2)
@@ -674,7 +677,7 @@ RasterizeTri proc
 	Vector3Dot xmm5, xmmword ptr [LightDirection]
 	;mulss xmm5, real4 ptr [negOne]
 	addss xmm5, real4 ptr [one]
-	mulss xmm5, real4 ptr [oneHalf]
+	mulss xmm5, real4 ptr [NormalLightingScale]
 
 	SURFACE_NORMAL_LIGHT_CALC_LOC equ MAX_RASTERIZE_REAL4_LOC - sizeof ymmword - sizeof real4 * 5 - sizeof real4
 	movss real4 ptr [rbp - SURFACE_NORMAL_LIGHT_CALC_LOC], xmm5
@@ -786,6 +789,8 @@ RasterizeTri proc
 	subss xmm15, real4 ptr [rbp - sizeof real4 * 2]
 	subss xmm11, real4 ptr [rbp - sizeof real4 * 3]
 
+	mov r9b, byte ptr [rbp + 32 + 8 + 8 + 8]
+
 rasterizeYHead:
 	movss xmm1, real4 ptr [rbp - sizeof real4 * 6]
 
@@ -846,7 +851,7 @@ rasterizeYHead:
 		addss xmm1, xmm0
 		addss xmm1, xmm2
 		movd edx, xmm1
-		test edx, -1
+		cmp edx, -1
 		jz skipRender
 		rcpss xmm1, xmm1
 
@@ -857,7 +862,8 @@ rasterizeYHead:
 		mulss xmm0, xmm1
 		mulss xmm2, xmm1
 
-		movss xmm1, real4 ptr [zero]
+		xorpd xmm1, xmm1
+
 		movss real4 ptr [rbp - 72], xmm1
 		movss real4 ptr [rbp - 76], xmm1
 		movss real4 ptr [rbp - 80], xmm1
@@ -871,38 +877,48 @@ rasterizeYHead:
 		CalcLighting xmm2, xmm3, xmm1, rbp - MAX_RASTERIZE_REAL4_LOC - sizeof ymmword + sizeof real4 * 2, RASTERIZE_Y_LOC_2, rbp - MAX_RASTERIZE_REAL4_LOC - sizeof ymmword + sizeof real4 * 7, rbp - 72, rbp - 76, rbp - 80
 
 		movss xmm0, real4 ptr [rbp - 80]
-		vcmpss xmm2, xmm0, real4 ptr [zero], NEQU_VEC_CMP_SS
-		vcmpss xmm3, xmm0, real4 ptr [NanVec], NEQU_VEC_CMP_SS
+		xorpd xmm2, xmm2
+		vcmpss xmm2, xmm0, xmm2, NEQU_VEC_CMP_SS
+		vcmpss xmm3, xmm0, xmm0, EQU_VEC_CMP_SS
 		por xmm2, xmm3
-		rcpss xmm1, xmm0
-		movss real4 ptr [rbp - 80], xmm1
-		pand xmm1, xmm2
-		vcmpps xmm3, xmm1, xmmword ptr [zeroVec], GREATER_VEC_CMP
-		movd edx, xmm3
-		test edx, -1
-		movss xmm3, real4 ptr [rbp - MAX_RASTERIZE_REAL4_LOC - sizeof ymmword - sizeof real4 * 5]
-		jnz skipRender
-		extractps edx, xmm3, INSERT_1
-		test edx, -1
-		movss xmm3, real4 ptr [rbp - MAX_RASTERIZE_REAL4_LOC - sizeof ymmword - sizeof real4 * 5]
-		jnz skipRender
-		extractps edx, xmm3, INSERT_2
-		test edx, -1
-		movss xmm3, real4 ptr [rbp - MAX_RASTERIZE_REAL4_LOC - sizeof ymmword - sizeof real4 * 5]
-		jnz skipRender
+		rcpss xmm0, xmm0
+		pand xmm0, xmm2
+		movss real4 ptr [rbp - 80], xmm0
 
-		insertps xmm1, xmm1, INSERT_0_TO_2
+		xorpd xmm3, xmm3
+		comiss xmm0, xmm3
+		movss xmm3, real4 ptr [rbp - MAX_RASTERIZE_REAL4_LOC - sizeof ymmword - sizeof real4 * 5]
+		ja skipRender
+
+		test r9b, 1
+		jnz flatShade
+
+		insertps xmm1, xmm0, INSERT_0_TO_2
 		insertps xmm1, real4 ptr [rbp - 72], INSERT_0_TO_0
 		insertps xmm1, real4 ptr [rbp - 76], INSERT_0_TO_1
 
-		;latter xmms are intermediates
-		Vec3NormalizeMacro xmm1, xmm0, xmm3
+		movaps xmm0, xmm1
+		dpps xmm1, xmm1, VECTOR_3_DOT_MASK
+		xorpd xmm2, xmm2
+		cmpss xmm2, xmm1, LESS_VEC_CMP
+		vbroadcastss xmm2, xmm2
+		rsqrtss xmm1, xmm1
+		vbroadcastss xmm1, xmm1
+		mulps xmm1, xmm0
+		pand xmm1, xmm2
+
 		Vector3Dot xmm1, xmmword ptr [LightDirection]
 
+		jmp skipFlatShadeInit
+	flatShade:
 		movss xmm3, real4 ptr [rbp - MAX_RASTERIZE_REAL4_LOC - sizeof ymmword - sizeof real4 * 5]
-
+		FANCY_FLAT_SHADING equ 1
+		ife FANCY_FLAT_SHADING
+		xorpd xmm1, xmm1
+		endif
+	skipFlatShadeInit:
+		
 		movss xmm0, real4 ptr [rbp - SURFACE_NORMAL_LIGHT_CALC_LOC]
-		mulss xmm0, real4 ptr [NormalLightingScale]
 		addss xmm1, xmm0
 		mulss xmm1, real4 ptr [oneHalf]
 		addss xmm1, real4 ptr [LightingOffset]
@@ -1045,9 +1061,15 @@ LoadPointsAndRasterize macro xmmReg1, xmmReg2, xmmReg3, intGpr1, intGpr2, intGpr
 	call RasterizeTri
 endm
 
-LoadPointsAndRasterizeOuter macro xmmInt1, xmmInt2, xmmInt3, ymmInt1, ymmInt2, ymmInt3, intGpr1, intGpr2, intGpr3, intGprD1, intGprD2, intGprD3, intGpr4, xLoc, yLoc, zLoc, intLoc, intLoc2, faceOffset
+LoadPointsAndRasterizeOuter macro xmmInt1, xmmInt2, xmmInt3, ymmInt1, ymmInt2, ymmInt3, intGpr1, intGpr2, intGpr3, intGprD1, intGprD2, intGprD3, intGpr4, xLoc, yLoc, zLoc, intLoc, intLoc2, faceOffset, bIsPlane
 
-	lea intGpr4, CubeFaceIndexBuffer
+	lea intGpr1, FaceIndexBuffer
+	mov intGpr2, bIsPlane
+	and intGpr1, intGpr2
+	lea intGpr3, CubeFaceIndexBuffer
+	not intGpr2
+	and intGpr3, intGpr2
+	lea intGpr4, [intGpr1 + intGpr3]
 	movzx intGpr1, byte ptr [intGpr4 + sizeof byte * 0 + faceOffset]
 	movzx intGpr2, byte ptr [intGpr4 + sizeof byte * 1 + faceOffset]
 	movzx intGpr3, byte ptr [intGpr4 + sizeof byte * 2 + faceOffset]
@@ -1094,7 +1116,13 @@ CheckClockwiseFace proc
 	mul rcx
 	vmovups ymmword ptr [rbp - sizeof ymmword], ymm0
 	vmovups ymmword ptr [rbp - sizeof ymmword * 2], ymm1
-	lea rcx, CubeFaceIndexBuffer
+	lea r9, FaceIndexBuffer
+	mov r11, r12
+	and r9, r11
+	lea r10, CubeFaceIndexBuffer
+	not r11
+	and r10, r11
+	lea rcx, [r10 + r9]
 	movzx r8, byte ptr [rcx + rax]
 	LoadVerticalVerticesIAtLocPreexisting xmm2, r8, rbp - sizeof ymmword, rbp - sizeof ymmword * 2
 	movzx r8, byte ptr [rcx + sizeof byte * 1 + rax]
@@ -1420,7 +1448,7 @@ RenderCube proc
 	PushNonVolatileXmms
 	push rbp
 	mov rbp, rsp
-	sub rsp, sizeof ymmword * 3 + sizeof ymmword * 3 + 20h + sizeof ymmword * 4 + sizeof xmmword
+	sub rsp, sizeof ymmword * 3 + sizeof ymmword * 3 + sizeof ymmword * 4 + sizeof xmmword + 30h
 	
 	;dont forget to add sizeof qword for return address
 	CUBE_DATA_PARAM_LOC equ rbp + 32 + sizeof qword * 7 + sizeof xmmword * NUM_NON_VOLATILE_XMM
@@ -1555,17 +1583,25 @@ RenderCube proc
 	vpxor ymm7, ymm7, ymm7
 	vcmpps ymm7, ymm6, ymm7, GREATER_VEC_CMP; z more than zero ==> not visible to player
 
+	vmovups ymm0, ymmword ptr [negOneVec]
+	vpand ymm0, ymm0, ymm7
+	vmulps ymm0, ymm0, ymmword ptr [twoVec]
+	vaddps ymm0, ymm0, ymmword ptr [oneVec]
+
 	vmovups ymmword ptr [rbp - sizeof ymmword * 7], ymm4
 	vmovups ymmword ptr [rbp - sizeof ymmword * 8], ymm5
 
 	;;vpxor ymm8, ymm8, ymmword ptr [NanVec]
 	;;vpand ymm4, ymm4, ymm8
 	;;vpand ymm5, ymm5, ymm8
-	vpor ymm4, ymm4, ymm7
-	vpor ymm5, ymm5, ymm7
+	;vpor ymm4, ymm4, ymm7
+	;vpor ymm5, ymm5, ymm7
 
 	vdivps ymm4, ymm4, ymm6
 	vdivps ymm5, ymm5, ymm6
+
+	vmulps ymm4, ymm4, ymm0
+	vmulps ymm5, ymm5, ymm0
 
 	vmovups ymmword ptr [rbp - sizeof ymmword * 10], ymm6
 
@@ -1579,8 +1615,11 @@ RenderCube proc
 	vaddps ymm5, ymm5, ymm1;final y floating-point screen space vertices
 	
 	mov rax, qword ptr [CUBE_DATA_PARAM_LOC]
-	mov ax, (Cube ptr [rax]).color
-	mov word ptr [rsp + 32], ax
+	mov cx, (Cube ptr [rax]).color
+	mov word ptr [rsp + 32], cx
+
+	mov cl, (Cube ptr [rax]).bUseFlatShading
+	mov byte ptr [rsp + 32 + 8], cl
 
 	if draw_lines
 
@@ -1715,7 +1754,19 @@ RenderCube proc
 	if draw_faces
 
 
-	mov ebx, CUBE_INDEX_BUFFER_NUM_TRI
+	mov rax, qword ptr [CUBE_DATA_PARAM_LOC]
+	xor r12, r12
+	mov r12b, (Cube ptr [rax]).bIsPlane
+	xor r12, -1
+	inc r12
+
+	mov eax, FACE_INDEX_BUFFER_NUM_TRI
+	and eax, r12d
+	mov ecx, CUBE_INDEX_BUFFER_NUM_TRI
+	mov r10d, r12d
+	not r10d
+	and ecx, r10d
+	lea rbx, [rax + rcx]
 
 renderFacesHead:
 	RestoreRasterizationPoints ymm4, ymm5, rbp - sizeof ymmword * 2, rbp - sizeof ymmword * 3
@@ -1729,7 +1780,7 @@ renderFacesHead:
 	mov eax, ebx
 	mov r10d, 3
 	mul r10d
-	LoadPointsAndRasterizeOuter xmm1, xmm8, xmm2, ymm1, ymm8, ymm2, r9, rcx, rdx, r9d, ecx, edx, r8, rbp - sizeof ymmword * 7, rbp - sizeof ymmword * 8, rbp - sizeof ymmword * 10, rbp - sizeof ymmword * 9, rbp - sizeof ymmword * 6, rax - 3
+	LoadPointsAndRasterizeOuter xmm1, xmm8, xmm2, ymm1, ymm8, ymm2, r9, rcx, rdx, r9d, ecx, edx, r8, rbp - sizeof ymmword * 7, rbp - sizeof ymmword * 8, rbp - sizeof ymmword * 10, rbp - sizeof ymmword * 9, rbp - sizeof ymmword * 6, rax - 3, r12
 noFaceRender:
 	dec ebx
 	test ebx, -1

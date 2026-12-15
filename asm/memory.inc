@@ -52,6 +52,9 @@ setMemHead:
 MemSet endp
 ;rcx: dst, rdx: src, r8: size
 MemCopy proc
+	test r8, -1
+	jz endFunc
+
 	mov r9, rcx
 	mov rcx, r8
 
@@ -63,6 +66,7 @@ copyMemHead:
 	mov byte ptr [r9 + rcx * sizeof byte - sizeof byte], r10b
 	loop copyMemHead
 
+endFunc:
 	ret
 MemCopy endp
 endif

@@ -149,6 +149,8 @@
     </MASM>
     <None Include="cars.inc" />
     <None Include="memory.inc" />
+    <None Include="player.inc" />
+    <None Include="track.inc" />
     <None Include="transformations.inc">
       <FileType>Document</FileType>
     </None>

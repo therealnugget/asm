@@ -6,6 +6,7 @@ include renderer.inc
 include random.inc
 include transformations.inc
 include cars.inc
+include track.inc
 extern GetStdHandle: proc
 extern GetProcessHeap: proc
 extern WriteConsoleA: proc
@@ -106,6 +107,10 @@ Cube struct
 	rotationY db 0
 
 	color dw FOREGROUND_RED OR FOREGROUND_INTENSITY
+
+	bUseFlatShading db TRUE
+
+	bIsPlane db FALSE
 Cube ends
 
 Sphere struct
@@ -157,7 +162,11 @@ charBufferSize COORD {?, ?}
 cumulativeDeltaTime real4 0.0
 frameCounter real4 0.0
 frameWaitTimeF real4 0.005
+;main body is always cube 0, that way we can get the position easily.
 mainCarModel dq 0
+numModels dq 0
+modelsCapacity dq 1
+allModels dq 0
 bIsFirstFrame db -1
 initRotationX db 25
 align 16
@@ -388,6 +397,12 @@ addWheelPosition:
 		movups xmmword ptr [rdx + rax - sizeof xmmword], xmm0
 	loop addWheelPosition
 
+	mov rcx, qword ptr [modelsCapacity]
+	lea rcx, [rcx * sizeof qword]
+	call MemAlloc
+
+	mov qword ptr [allModels], rax
+
 	mov rcx, 1
 	lea rdx, carBodyScale
 	mov r8, NUM_WHEELS
@@ -401,6 +416,9 @@ addWheelPosition:
 	call MakeModel
 	add rsp, 16
 	mov qword ptr [mainCarModel], rax
+
+	xor rcx, rcx
+	call MakeTrack
 
 mainLoopHead:
 
@@ -457,8 +475,17 @@ mainLoopHead:
 		lea rcx, worldUp
 		call RotateVecByInput
 
-		mov rcx, mainCarModel
-		call RenderModel
+		mov rcx, qword ptr [numModels]
+
+	renderModelHead:
+			mov rbx, rcx
+			
+			mov rax, qword ptr [allModels]
+			mov rcx, qword ptr [rax + rcx * sizeof qword - sizeof qword]
+			call RenderModel
+
+			mov rcx, rbx
+		loop renderModelHead
 
 		mov rcx, stdOutHandle
 		mov rdx, qword ptr [charBuffer]
