@@ -48,65 +48,60 @@ ScaleCube proc
 	push rbx
 	push r12
 	PushXmm xmm6
+	PushXmm xmm7
+	PushXmm xmm8
 	push rbp
 	mov rbp, rsp
 	sub rsp, sizeof ymmword * 10 + sizeof xmmword
 
-	movups xmm6, xmm0
+	movups xmm8, xmm0
 	mov r12, rdx
 
-	vmovups ymm0, ymmword ptr (Cube ptr [r12]).xVert
-	vmovups ymm1, ymmword ptr (Cube ptr [r12]).yVert
+	vmovups ymm4, ymmword ptr (Cube ptr [r12]).xVert
+	vmovups ymm5, ymmword ptr (Cube ptr [r12]).yVert
 	vmovups ymm2, ymmword ptr (Cube ptr [r12]).zVert
 	
 	lea rax, (Cube ptr [r12]).centre
-	ResetPosOrigin ymm0, ymm3, xmm3, rax, 0
-	ResetPosOrigin ymm1, ymm3, xmm3, rax, 1
+	ResetPosOrigin ymm4, ymm3, xmm3, rax, 0
+	ResetPosOrigin ymm5, ymm3, xmm3, rax, 1
 	ResetPosOrigin ymm2, ymm3, xmm3, rax, 2
 
-	mov bl, (Cube ptr [r12]).rotationY
-	;negating the rotation to retrieve the initial vertices
-	xor bl, -1
-	inc bl
-
-	shl bx, BITS_IN_BYTE
-	mov bl, (Cube ptr [r12]).rotationX
-	xor bl, -1
-	inc bl
-
 	rotated_points_loc_scale_cube equ rbp - sizeof ymmword * 3
+	movss xmm6, real4 ptr (Cube ptr [r12]).rotationX
+	mulss xmm6, real4 ptr [negOne]
+	movss xmm7, real4 ptr (Cube ptr [r12]).rotationY
+	mulss xmm7, real4 ptr [negOne]
+	RotateCube ymm4, ymm5, ymm2
 
-	RotateCube ymm0, ymm1, ymm2
-
-	insertps xmm3, xmm6, INSERT_0_TO_0
+	insertps xmm3, xmm8, INSERT_0_TO_0
 	vbroadcastss ymm3, xmm3
-	vmulps ymm0, ymm0, ymm3
+	vmulps ymm4, ymm4, ymm3
 
-	insertps xmm3, xmm6, INSERT_1_TO_0
+	insertps xmm3, xmm8, INSERT_1_TO_0
 	vbroadcastss ymm3, xmm3
-	vmulps ymm1, ymm1, ymm3
+	vmulps ymm5, ymm5, ymm3
 
-	insertps xmm3, xmm6, INSERT_2_TO_0
+	insertps xmm3, xmm8, INSERT_2_TO_0
 	vbroadcastss ymm3, xmm3
 	vmulps ymm2, ymm2, ymm3
 
-	mov bl, (Cube ptr [r12]).rotationY
-	shl bx, BITS_IN_BYTE
-	mov bl, (Cube ptr [r12]).rotationX
-
-	RotateCube ymm0, ymm1, ymm2
+	movss xmm6, real4 ptr (Cube ptr [r12]).rotationX
+	movss xmm7, real4 ptr (Cube ptr [r12]).rotationY
+	RotateCube ymm4, ymm5, ymm2
 	
 	lea rax, (Cube ptr [r12]).centre
-	AddPosOrigin ymm0, ymm3, xmm3, rax, 0
-	AddPosOrigin ymm1, ymm3, xmm3, rax, 1
+	AddPosOrigin ymm4, ymm3, xmm3, rax, 0
+	AddPosOrigin ymm5, ymm3, xmm3, rax, 1
 	AddPosOrigin ymm2, ymm3, xmm3, rax, 2
 
-	vmovups ymmword ptr (Cube ptr [r12]).xVert, ymm0
-	vmovups ymmword ptr (Cube ptr [r12]).yVert, ymm1
+	vmovups ymmword ptr (Cube ptr [r12]).xVert, ymm4
+	vmovups ymmword ptr (Cube ptr [r12]).yVert, ymm5
 	vmovups ymmword ptr (Cube ptr [r12]).zVert, ymm2
 
 	mov rsp, rbp
 	pop rbp
+	PopXmm xmm8
+	PopXmm xmm7
 	PopXmm xmm6
 	pop r12
 	pop rbx

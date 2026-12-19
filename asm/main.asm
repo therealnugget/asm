@@ -103,8 +103,8 @@ Cube struct
 	;;this is the center point of the cube. it will move and rotate with the cube as the cube moves and rotates, so that it can be subtracted from the vertices to find the vertices at the origin.
 	centre real4 0.0, 0.0, 0.0, 0.0
 
-	rotationX db 0
-	rotationY db 0
+	rotationX real4 0.0
+	rotationY real4 0.0
 
 	color dw FOREGROUND_RED OR FOREGROUND_INTENSITY
 
@@ -169,6 +169,7 @@ modelsCapacity dq 1
 allModels dq 0
 bIsFirstFrame db -1
 initRotationX db 25
+rotationSpeed real4 0.01
 align 16
 carBodyScale real4 1.0, 0.4, 2.0, 1.0
 carBodyPosition real4 0.0, -2.5, -2.7, 0.0
@@ -212,29 +213,22 @@ MovV2VMem macro memDst, memSrc
 	movups memDst, xmm0
 endm
 
-;takes input from posKey and negKey, subtracts (stack push/poop), stores it in bl.
+;takes input from posKey and negKey, stores it in rotation.
 ConvInputToScalar macro posKey, negKey, rotation
 	mov ecx, posKey
 	sub rsp, 20h
 	call GetKey
 	shl al, 1
-	add rsp, 20h
 	mov ebx, eax
-	push rbx
-	sub rsp, 20h
 	mov ecx, negKey
 	call GetKey
 	shl al, 1
 	add rsp, 20h
-	pop rbx
 	sub bl, al
-	mov byte ptr [rotation], bl
-endm
-
-CalcRot macro rotation, axis
-	mov al, byte ptr [rotation]
-	movups xmm0, xmmword ptr [axis]
-	call QuatAngleAxis
+	movsx ebx, bl
+	cvtsi2ss xmm0, ebx
+	mulss xmm0, real4 ptr [rotationSpeed]
+	movss real4 ptr [rotation], xmm0
 endm
 
 ;dst: destination register, val: value to shift in, shf: imm8 value to shift by
@@ -462,11 +456,7 @@ mainLoopHead:
 
 		ConvInputToScalar KEYCODE_LEFT, KEYCODE_RIGHT, camRotationY
 		ConvInputToScalar KEYCODE_DOWN, KEYCODE_UP, camRotationX
-		
-		mov al, byte ptr [bIsFirstFrame]
-		and al, byte ptr [initRotationX]
-		add byte ptr [camRotationX], al
-		mov byte ptr [bIsFirstFrame], 0
+
 
 		lea rcx, LightDirection
 		call RotateVecByInput

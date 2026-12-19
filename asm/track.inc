@@ -6,15 +6,16 @@ TRACK_STRAIGHT equ 0
 TRACK_COLOR equ FOREGROUND_NEUTRAL or FOREGROUND_INTENSITY
 
 align 16
-trackScale real4 1.0, 0.4, 2.5, 1.0
+trackScale real4 1.5, 0.4, 3.5, 1.0
 trackRotations real4 0.0
 trackYOffset real4 -0.4
-currentTrackPosition 0.0, 0.0, 0.0, 0.0
+currentTrackPosition real4 0.0, 0.0, 0.0, 0.0
 
 .code
 ;rcx: type of track to spawn (qword)
-;returns ptr to allocated track in rax. cannot be called before player is created.
+;returns ptr to allocated track model in rax. cannot be called before player is created as it bases it's position on plr position.
 MakeTrack proc
+	push rbx
 	push rbp
 	mov rbp, rsp
 	sub rsp, sizeof xmmword + 30h
@@ -31,6 +32,7 @@ MakeTrack proc
 	mov qword ptr [rsp + 32], rax
 	mov qword ptr [rsp + 32 + 8], 0
 	call MakeModel
+	mov rbx, rax
 
 	mov rax, (model ptr [rax]).cubes
 	mov (Cube ptr [rax]).bIsPlane, TRUE
@@ -41,9 +43,11 @@ MakeTrack proc
 	movups xmm0, xmm6
 	mov rdx, rax
 	call SetCubePosition
+	mov rax, rbx
 
 	mov rsp, rbp
 	pop rbp
+	pop rbx
 	ret
 MakeTrack endp
 

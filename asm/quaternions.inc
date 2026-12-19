@@ -21,8 +21,8 @@ LESS_VEC_CMP_SS equ 1h
 GREATER_VEC_CMP equ 6h
 NOT_EQU_VEC_CMP equ 4h
 EQU_VEC_CMP equ 0h
-PI_ON_4 equ 63
 ABS_DWORD equ 7FFFFFFFh
+TAYLOR_COS_RESOLUTION equ 4
 
 align 16
 SingleDefVec negOneVec, -1.0
@@ -76,16 +76,16 @@ Acos proc
 	cmpss xmm2, xmm0, NEQU_VEC_CMP_SS
 	movss xmm1, acos_iteration_0
 	mulss xmm1, xmm0
-	addss xmm1, acos_iteration_1
+	addss xmm1, real4 ptr [acos_iteration_1]
 	mulss xmm1, xmm0
-	addss xmm1, acos_iteration_2
+	addss xmm1, real4 ptr [acos_iteration_2]
 	mulss xmm1, xmm0
-	addss xmm1, acos_iteration_3
+	addss xmm1, real4 ptr [acos_iteration_3]
 	mulss xmm0, negOne
 	addss xmm0, one
 	sqrtss xmm0, xmm0
 	mulss xmm1, xmm0;ret *= sqrt(1.0 - x)
-	vmulss xmm3, xmm1, negTwo
+	vmulss xmm3, xmm1, real4 ptr [negTwo]
 	addss xmm3, real4 ptr [piVec]
 	pand xmm3, xmm2
 	addss xmm1, xmm3
@@ -323,31 +323,28 @@ Vec3NormalizeMacro macro xmmVec, xmmInt1, xmmInt2
 	pand xmmVec, xmmInt2
 endm
 
-;al: a value in the range [0:255] which represents angle, xmm0: vector3. returns the quaternion Rotated around the axis in xmm0
+;xmm0: vector3, xmm1: angle. returns the quaternion Rotated around the axis in xmm0
 QuatAngleAxis proc
 	push rbp
 	mov rbp, rsp
-	sub rsp, 20h + sizeof word + sizeof xmmword * 2 + 6
+	sub rsp, 20h + sizeof xmmword + sizeof real4 * 2 + 6
+
+	movss real4 ptr [rbp - sizeof xmmword - sizeof real4], xmm1
 
 	call Vec3Normalize
-	movups xmmword ptr [rbp - sizeof word - sizeof xmmword], xmm0
+	movups xmmword ptr [rbp - sizeof xmmword], xmm0
 
-	movzx ax, al
-	mov cl, 2
-	div cl
-	movzx ax, al
-	mov word ptr [rbp - sizeof word], ax
+	movss xmm0, real4 ptr [rbp - sizeof xmmword - sizeof real4]
+	divss xmm0, real4 ptr [two]
 	call Sin
-	movss xmm2, xmm0
-	vbroadcastss xmm2, xmm2
-	movups xmmword ptr [rbp - sizeof word - sizeof xmmword * 2], xmm2
+	movss real4 ptr [rbp - sizeof xmmword - sizeof real4], xmm0
 
-	mov ax, word ptr [rbp - sizeof word]
 	call Cos
-	movaps xmm1, xmm0
+	movss xmm1, xmm0
 
-	movups xmm0, xmmword ptr [rbp - sizeof word - sizeof xmmword]
-	movups xmm2, xmmword ptr [rbp - sizeof word - sizeof xmmword * 2]
+	movups xmm0, xmmword ptr [rbp - sizeof xmmword]
+	movss xmm2, real4 ptr [rbp - sizeof xmmword - sizeof real4]
+	vbroadcastss xmm2, xmm2
 
 	mulps xmm0, xmm2;multiply normalized vector 3 from input with sin value of angle from input
 
@@ -358,84 +355,139 @@ QuatAngleAxis proc
 	ret
 QuatAngleAxis endp
 
-;al: range[0:255] representing z rotation, cl: range[0:255] representing y rotation. returns a quaternion from euler angles in xmm0
+;TODO: test that this function still works. last working version is at https://github.com/therealnugget/asm/commit/433ce70df883dd0a1b7ae44befeb34c403d587cf
+;xmm0: z rotation (real4), xmm1: y rotation (real4). returns a quaternion from euler angles in xmm0
 EulerToQuat proc
 	;let: phi = 0.0
-	;let: theta = cl
-	;let: z-rotation = al
+	;let: theta = xmm1
+	;let: z-rotation = xmm0
 	push rbp
 	mov rbp, rsp
-	sub rsp, sizeof xmmword * 3
-	shr al, 1
-	movzx ax, al
-	push rcx
-	push rax
-	sub rsp, 32
+	sub rsp, sizeof real4 * 4 + 20h
+
+	movss xmm2, real4 ptr[two]
+
+	divss xmm0, xmm2
+	movss real4 ptr [rbp - sizeof real4 * 2], xmm0
+	divss xmm1, xmm2
+	movss real4 ptr [rbp - sizeof real4 * 4], xmm1
+
 	call sin
-	add rsp, 32
-	pop rax
-	movups xmmword ptr [rbp - sizeof xmmword * 1], xmm0;	xmm1: sin(al / 2)
-	sub rsp, 32
+	
+
+	movss real4 ptr [rbp - sizeof real4 * 1], xmm0;;;	xmm1: sin(zRot / 2)
+
+	movss xmm0, real4 ptr [rbp - sizeof real4 * 2]
 	call cos
-	add rsp, 32
-	movups xmmword ptr [rbp - sizeof xmmword * 2], xmm0;	xmm2: cos(al / 2)
-	;purposely duplicating a bit of code here to make it more readable because realistically you don't want a proc here and you can't step into a macro
-	pop rcx
-	mov al, cl
-	shr al, 1
-	movzx ax, al
-	push rax
-	sub rsp, 32
+	
+	movss real4 ptr [rbp - sizeof real4 * 2], xmm0;;;	xmm2: cos(zRot / 2)
+	
+	movss xmm0, real4 ptr [rbp - sizeof real4 * 4]
 	call sin
-	add rsp, 32
-	movups xmmword ptr [rbp - sizeof xmmword * 3], xmm0;	xmm3: sin(cl / 2)
-	pop rax
-	sub rsp, 32
+	
+	movss real4 ptr [rbp - sizeof real4 * 3], xmm0;;;	xmm3: sin(theta / 2)
+	
+	movss xmm0, real4 ptr [rbp - sizeof real4 * 4]
 	call cos
-	add rsp, 32
-	movups xmm1, xmmword ptr [rbp - sizeof xmmword * 1];	xmm1: sin(al / 2)
-	movups xmm2, xmmword ptr [rbp - sizeof xmmword * 2];	xmm2: cos(al / 2)
-	movups xmm3, xmmword ptr [rbp - sizeof xmmword * 3];	xmm3: sin(cl / 2)
-	mov rsp, rbp
-	pop rbp
-	movaps xmm4, xmm0;										xmm4: cos(cl / 2)
-	mulss xmm0, xmm2;now the lower single-precision floating point value of xmm0 is cos(al/2)cos(cl/2). multiplying like this to save instructions because obviously cos(cl/2), xmm4, is left in xmm0
-	movaps xmm5, xmm1
+	
+	movss xmm1, real4 ptr [rbp - sizeof real4 * 1];;;	xmm1: sin(zRot / 2)
+	movss xmm2, real4 ptr [rbp - sizeof real4 * 2];;;	xmm2: cos(zRot / 2)
+	movss xmm3, real4 ptr [rbp - sizeof real4 * 3];;;	xmm3: sin(theta / 2)
+	
+	movss xmm4, xmm0;;;									xmm4: cos(theta / 2)
+	mulss xmm0, xmm2;;;now the lower single-precision floating point value of xmm0 is cos(zRot/2)cos(theta/2). multiplying like this to save instructions because obviously cos(theta/2), xmm4, is left in xmm0
+	movss xmm5, xmm1
 	mulss xmm5, negOne
 	mulss xmm5, xmm3
-	insertps xmm0, xmm5, INSERT_0_TO_1;now the second single-precision floating point value of xmm0 is -sin(cl/2)sin(al/2)
-	movaps xmm5, xmm2
+	insertps xmm0, xmm5, INSERT_0_TO_1;;;now the second single-precision floating point value of xmm0 is -sin(theta/2)sin(zRot/2)
+	movss xmm5, xmm2
 	mulss xmm5, xmm3
-	insertps xmm0, xmm5, INSERT_0_TO_2; now the third single-precision floating point value of xmm0 is sin(cl/2)cos(al/2)
+	insertps xmm0, xmm5, INSERT_0_TO_2;;;now the third single-precision floating point value of xmm0 is sin(theta/2)cos(zRot/2)
 	mulss xmm1, xmm4
-	insertps xmm0, xmm1, INSERT_X_TO_W; now the highest single-precision floating point value of xmm0 is cos(cl/2)sin(al/2)
+	insertps xmm0, xmm1, INSERT_X_TO_W;;;now the highest single-precision floating point value of xmm0 is cos(theta/2)sin(zRot/2)
+
+	mov rsp, rbp
+	pop rbp
 	ret
 	;https://en.wikipedia.org/wiki/Conversion_between_quaternions_and_Euler_angles
 EulerToQuat endp
 
-;al: a value in the range [0:255] which represents where on the curve to look up. returns an approximate sin value in xmm0.
+;xmm0: angle (real4). returns an approximate sin value in xmm0.
 Sin proc
-	mov cl, 255
-	div cl
-	shr ax, 8
-	movzx eax, al
-	lea rcx, sinLookupTable
-	mov cl, byte ptr [rcx + rax]
-	movsx ecx, cl
-	cvtsi2ss xmm0, ecx
-	divss xmm0, MAX_SIN_AMP
+	
+	subss xmm0, real4 ptr [halfPiVec]
+	sub rsp, 32
+	call Cos
+	add rsp, 32
+
 	ret
 Sin endp
 
-;al: a value in the range [0:255] which represents where on the curve to look up. returns an approximate cos value in xmm0.
+;xmm0: angle (real4). returns an approximate cos value in xmm0 (accuracy according to TAYLOR_COS_RESOLUTION).
 Cos proc
-	movzx cx, al
-	sub al, cl
-	sub al, cl
-	add al, PI_ON_4
-	sub rsp, 20h
-	call Sin
-	add rsp, 20h
+	PushXmm xmm6
+
+	movss xmm2, real4 ptr [halfPiVec]
+	mulss xmm2, real4 ptr [negOne]
+	vcmpss xmm6, xmm0, xmm2, EQU_VEC_CMP_SS
+	xorpd xmm6, xmmword ptr [NanVec]
+	
+	vdivss xmm2, xmm0, real4 ptr [twoPiVec]
+	cvttss2si eax, xmm2
+	cvtsi2ss xmm2, eax
+	vsubss xmm1, xmm0, xmm2
+
+	movss xmm5, xmm1
+
+	xorpd xmm0, xmm0
+
+	mov rdx, TAYLOR_COS_RESOLUTION
+	movss xmm4, real4 ptr [one]
+
+cosHead:
+	movss xmm2, xmm5
+	mov rax, rdx
+	shl rax, 1
+	mov rcx, rax
+	dec rcx
+
+powerHead:
+	mulss xmm2, xmm5
+	loop powerHead
+
+	mov ecx, edx
+	and ecx, 1
+	xor ecx, 1
+	shl ecx, 1
+	dec ecx
+
+	cvtsi2ss xmm3, ecx
+	mulss xmm2, xmm3
+
+	cvtsi2ss xmm1, eax
+	movss xmm3, xmm1
+	mov ecx, eax
+	;subbing by 2 to get rid of cases where xmm1 is 0 and 1
+	sub ecx, 2
+	mov r8d, 1
+	cmp ecx, 1
+	cmovl ecx, r8d
+factHead:
+	subss xmm1, xmm4
+	mulss xmm3, xmm1
+	loop factHead
+
+	;rcpss xmm3, xmm3
+	divss xmm2, xmm3
+	addss xmm0, xmm2
+
+	dec edx
+	test edx, -1
+	jnz cosHead
+	addss xmm0, xmm4
+
+	pand xmm0, xmm6
+	PopXmm xmm6
 	ret
 Cos endp
 endif

@@ -76,6 +76,8 @@ SingleDefVec verticesZOffset, -2.0
 SingleDefVec halves, 0.5
 SingleDefVec zeroVec, 0.0
 SingleDefVec piVec, 3.14159265358979
+SingleDefVec twoPiVec, 6.28318530718
+SingleDefVec halfPiVec, 1.57079632679
 oneAt1 real4 0.0, 1.0, 0.0, 0.0
 NanVec dd -1, -1, -1, -1, -1, -1, -1, -1
 NegateFistDword dd -1, 1, 1, 1
@@ -97,8 +99,8 @@ FaceIndexBuffer db 4, 5, 1
 					db 1, 0, 4
 LightingOffset real4 0.1
 NormalLightingScale real4 0.85
-camRotationX db 0
-camRotationY db 0
+camRotationX real4 0.0
+camRotationY real4 0.0
 zBuffer dq ?
 LIGHTING_CHARS db '`', '.', '!', ',', '-', '+', '*', '|', '[', '\', '#', '$', '?', '&', '%', '@'
 LAST_LIGHTING_CHAR real4 15.0
@@ -130,13 +132,13 @@ RotateVecByInput proc
 	sub rsp, sizeof xmmword
 	push rcx
 
-	mov al, camRotationX
 	movups xmm0, xmmword ptr [XAxis]
+	movss xmm1, real4 ptr [camRotationX]
 	call QuatAngleAxis
 	movups xmmword ptr [rbp - sizeof xmmword], xmm0
 	
-	mov al, camRotationY
 	movups xmm0, xmmword ptr [worldUp]
+	movss xmm1, real4 ptr [camRotationY]
 	call QuatAngleAxis
 	movups xmm1, xmmword ptr [rbp - sizeof xmmword]
 	call QuatMult
@@ -152,34 +154,30 @@ RotateVecByInput proc
 	ret
 RotateVecByInput endp
 
-;;rbx (dummyByte, dummyByte, dummyByte, dummyByte, dummyByte, dummyByte, camRotationY, camRotationX)
+;xmm6: camRotationX, xmm7: camRotationY
 RotateVertices macro ROTATE_POINTS_LOC, STORE_LOCATION, VERTEX_OFFSET_INDEX
 
 	MAX_RET_LOC equ STORE_LOCATION - sizeof ymmword * 3
-	
+
 	;;;this initial rotation has two solutions. i have written both. i believe the quaternion one to be simpler so i will leave it in.
 	;;;QUATERNION SOLUTION:
-	mov al, bl
 	movups xmm0, xmmword ptr [XAxis]
+	movss xmm1, xmm6
 	call QuatAngleAxis
 	movups xmmword ptr [MAX_RET_LOC - sizeof ymmword * 4 - sizeof xmmword], xmm0
 	
-	mov cx, bx
-	shr cx, BITS_IN_BYTE
-	mov al, cl
 	movups xmm0, xmmword ptr [worldUp]
+	movss xmm1, xmm7
 	call QuatAngleAxis
 	movups xmm1, xmmword ptr [MAX_RET_LOC - sizeof ymmword * 4 - sizeof xmmword]
 	call QuatMult
 
+	;if you want to use this solution test that it still works. last working version at https://github.com/therealnugget/asm/commit/433ce70df883dd0a1b7ae44befeb34c403d587cf
 	;;;EULER SOLUTION:
-	;mov al, bl
-	;mov cx, bx
-	;shr cx, BITS_IN_BYTE
 	;call EulerToQuat
 	;movups xmmword ptr [MAX_RET_LOC - sizeof ymmword * 4 - sizeof xmmword], xmm0
 	;movups xmm0, xmmword ptr [XAxis]
-	;mov al, HALF_ROTATION
+	;movss xmm1, real4 ptr [halfPiVec]
 	;call QuatAngleAxis
 	;movups xmm1, xmmword ptr [MAX_RET_LOC - sizeof ymmword * 4 - sizeof xmmword]
 	;call QuatMult
@@ -187,12 +185,12 @@ RotateVertices macro ROTATE_POINTS_LOC, STORE_LOCATION, VERTEX_OFFSET_INDEX
 	ConvertHorizonPtToVert ROTATE_POINTS_LOC, MAX_RET_LOC, VERTEX_OFFSET_INDEX * sizeof real4
 
 	call QuatMultVec
-	vmovups ymmword ptr [rsp], ymm0
-	mov eax, dword ptr [rsp + sizeof real4 * 0]
+	vmovups ymmword ptr [MAX_RET_LOC - sizeof ymmword * 3], ymm0
+	mov eax, dword ptr [MAX_RET_LOC - sizeof ymmword * 3 + sizeof real4 * 0]
 	mov dword ptr [STORE_LOCATION + VERTEX_OFFSET_INDEX * sizeof real4 - sizeof ymmword * 1], eax
-	mov eax, dword ptr [rsp + sizeof real4 * 1]
+	mov eax, dword ptr [MAX_RET_LOC - sizeof ymmword * 3 + sizeof real4 * 1]
 	mov dword ptr [STORE_LOCATION + VERTEX_OFFSET_INDEX * sizeof real4 - sizeof ymmword * 2], eax
-	mov eax, dword ptr [rsp + sizeof real4 * 2]
+	mov eax, dword ptr [MAX_RET_LOC - sizeof ymmword * 3 + sizeof real4 * 2]
 	mov dword ptr [STORE_LOCATION + VERTEX_OFFSET_INDEX * sizeof real4 - sizeof ymmword * 3], eax
 endm
 
@@ -514,42 +512,6 @@ ClampToScreenBounds macro GPRClamp, GPRInt1, maxScreen
 	xor GPRInt1, GPRInt1
 	cmp GPRClamp, GPRInt1
 	cmovl GPRClamp, GPRInt1
-endm
-
-PushXmm macro xmmReg
-	sub rsp, sizeof xmmword
-	movups xmmword ptr [rsp], xmmReg
-endm
-
-PushNonVolatileXmms macro
-	PushXmm xmm6
-	PushXmm xmm7
-	PushXmm xmm8
-	PushXmm xmm9
-	PushXmm xmm10
-	PushXmm xmm11
-	PushXmm xmm12
-	PushXmm xmm13
-	PushXmm xmm14
-	PushXmm xmm15
-endm
-
-PopXmm macro xmmReg
-	movups xmmReg, xmmword ptr [rsp]
-	add rsp, sizeof xmmword
-endm
-
-PopNonVolatileXmms macro
-	PopXmm xmm15
-	PopXmm xmm14
-	PopXmm xmm13
-	PopXmm xmm12
-	PopXmm xmm11
-	PopXmm xmm10
-	PopXmm xmm9
-	PopXmm xmm8
-	PopXmm xmm7
-	PopXmm xmm6
 endm
 
 ;rcx: the first two screen triangle vertices (x1, y1, x2, y2), rdx: the last screen triangle vertex (yWorld3Real4HighPart, yWorld3Real4LowPart, x3, y3). in other words, the registers store the vertex data BACKWARDS for caller simplification so that we can shift the vertices into the registers. (x1, x2, etc. are words, z1, z2, xWorld1, yWorld1, etc. are single-precision floating point values)
@@ -1236,13 +1198,13 @@ RenderSphere proc
 
 	SPHERE_DATA_STACK_LOC equ rbp - sizeof xmmword - sizeof qword
 	mov qword ptr [SPHERE_DATA_STACK_LOC], rcx
-	mov al, byte ptr [camRotationX]
 	movups xmm0, xmmword ptr [XAxis]
+	movss xmm1, real4 ptr [camRotationX]
 	call QuatAngleAxis
 	movups xmmword ptr [rbp - sizeof xmmword], xmm0
 	
-	mov al, camRotationY
 	movups xmm0, xmmword ptr [worldUp]
+	movss xmm1, real4 ptr [camRotationY]
 	call QuatAngleAxis
 	movups xmm1, xmmword ptr [rbp - sizeof xmmword]
 	call QuatMult
@@ -1477,9 +1439,8 @@ RenderCube proc
 
 	rotated_points_loc equ rbp - sizeof ymmword * 3
 
-	mov bl, (Cube ptr [rax]).rotationY
-	shl bx, BITS_IN_BYTE
-	mov bl, (Cube ptr [rax]).rotationX
+	movss xmm6, real4 ptr (Cube ptr [rax]).rotationX
+	movss xmm7, real4 ptr (Cube ptr [rax]).rotationY
 	
 	RotateVertices rbp, rotated_points_loc, 0
 	RotateVertices rbp, rotated_points_loc, 1
@@ -1525,9 +1486,8 @@ RenderCube proc
 	vmovups ymmword ptr [rbp - sizeof ymmword * 2], ymm5;;;y
 	vmovups ymmword ptr [rbp - sizeof ymmword * 3], ymm6;;;z
 
-	mov bl, byte ptr [camRotationY]
-	shl bx, BITS_IN_BYTE
-	mov bl, byte ptr [camRotationX]
+	movss xmm6, real4 ptr [camRotationX]
+	movss xmm7, real4 ptr [camRotationY]
 	
 	RotateVertices rbp, rotated_points_loc, 0
 	RotateVertices rbp, rotated_points_loc, 1
@@ -1540,28 +1500,28 @@ RenderCube proc
 	RotateVertices rbp, rotated_points_loc, 7
 	
 	movss xmm0, real4 ptr [cameraInputX]
-
+	
 	mov rax, qword ptr [CUBE_DATA_PARAM_LOC]
 	movups xmm13, (Cube ptr [rax]).centre
-
+	
 	insertps xmm0, real4 ptr [cameraInputY], INSERT_0_TO_1
 	insertps xmm0, real4 ptr [cameraInputZ], INSERT_0_TO_2
 	addps xmm13, xmm0
-
-	mov al, byte ptr [camRotationX]
+	
 	movups xmm0, xmmword ptr [XAxis]
+	movss xmm1, real4 ptr [camRotationX]
 	call QuatAngleAxis
 	movups xmm12, xmm0
 	
-	mov al, byte ptr [camRotationY]
 	movups xmm0, xmmword ptr [worldUp]
+	movss xmm1, real4 ptr [camRotationY]
 	call QuatAngleAxis
 	movups xmm1, xmm12
 	call QuatMult
-
+	
 	movups xmm1, xmm13
 	call QuatMultVec
-
+	
 	mov rax, qword ptr [CUBE_DATA_PARAM_LOC]
 	movups (Cube ptr [rax]).centre, xmm0
 	
