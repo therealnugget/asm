@@ -42,7 +42,7 @@ MakeTrack proc
 	addps xmm6, xmm1
 	movups xmm0, xmm6
 	mov rdx, rax
-	call SetCubePosition
+	call SetFinalCubePosition
 	mov rax, rbx
 
 	mov rsp, rbp

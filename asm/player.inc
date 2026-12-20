@@ -11,4 +11,18 @@ PlayerPos proc
 	movups xmm0, (Cube ptr [rax]).centre
 	ret
 PlayerPos endp
+
+;args: void
+;returns player forward in xmm0
+PlayerForward proc
+
+	ret
+PlayerForward endp
+
+;args: void
+;returns void
+PlayerUpdate proc
+
+	ret
+PlayerUpdate endp
 endif

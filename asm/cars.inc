@@ -154,7 +154,7 @@ noSphereAlloc:
 		mov rdx, qword ptr [rbp + MAKE_MODEL_SHADOW_STCK_START + 40]
 		movups xmm0, xmmword ptr [rdx + r12 - sizeof xmmword]
 		mov rdx, r13
-		call SetCubePosition
+		call SetFinalCubePosition
 
 		mov rcx, rbx
 	loop cubeInitHead

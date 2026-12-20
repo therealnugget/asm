@@ -71,7 +71,6 @@ INSERT_3_TO_2 equ 0e0h
 ;default cube veritces
 align 16
 LightDirection real4 0.3, -1.0, 1.6, 0.0
-worldUp real4 0.0, 1.0, 0.0, 0.0
 SingleDefVec verticesZOffset, -2.0
 SingleDefVec halves, 0.5
 SingleDefVec zeroVec, 0.0
@@ -99,8 +98,6 @@ FaceIndexBuffer db 4, 5, 1
 					db 1, 0, 4
 LightingOffset real4 0.1
 NormalLightingScale real4 0.85
-camRotationX real4 0.0
-camRotationY real4 0.0
 zBuffer dq ?
 LIGHTING_CHARS db '`', '.', '!', ',', '-', '+', '*', '|', '[', '\', '#', '$', '?', '&', '%', '@'
 LAST_LIGHTING_CHAR real4 15.0
@@ -124,35 +121,6 @@ ConvertHorizonPtToVert macro STORE_LOCATION, MAX_RET_LOC, VERTEX_OFFSET
 	;now x vertex is in xmm1, y vertex is in xmm1 + sizeof real4, and z vertex is in xmm1 + sizeof real4 * 2, last real4 part is dummy memory.
 	movups xmm1, xmmword ptr [MAX_RET_LOC - sizeof ymmword * 4]
 endm
-
-;rcx: the location of the vector to rotate
-RotateVecByInput proc
-	push rbp
-	mov rbp, rsp
-	sub rsp, sizeof xmmword
-	push rcx
-
-	movups xmm0, xmmword ptr [XAxis]
-	movss xmm1, real4 ptr [camRotationX]
-	call QuatAngleAxis
-	movups xmmword ptr [rbp - sizeof xmmword], xmm0
-	
-	movups xmm0, xmmword ptr [worldUp]
-	movss xmm1, real4 ptr [camRotationY]
-	call QuatAngleAxis
-	movups xmm1, xmmword ptr [rbp - sizeof xmmword]
-	call QuatMult
-	
-	pop rcx
-	
-	movups xmm1, xmmword ptr [rcx]
-	call QuatMultVec
-	movups xmmword ptr [rcx], xmm0
-	
-	mov rsp, rbp
-	pop rbp
-	ret
-RotateVecByInput endp
 
 ;xmm6: camRotationX, xmm7: camRotationY
 RotateVertices macro ROTATE_POINTS_LOC, STORE_LOCATION, VERTEX_OFFSET_INDEX
@@ -874,7 +842,7 @@ rasterizeYHead:
 		jmp skipFlatShadeInit
 	flatShade:
 		movss xmm3, real4 ptr [rbp - MAX_RASTERIZE_REAL4_LOC - sizeof ymmword - sizeof real4 * 5]
-		FANCY_FLAT_SHADING equ 1
+		FANCY_FLAT_SHADING equ 0
 		ife FANCY_FLAT_SHADING
 		xorpd xmm1, xmm1
 		endif
@@ -1397,6 +1365,53 @@ endFunc:
 	pop rbx
 	ret
 RenderSphere endp
+
+RenderModels proc
+	push rbx
+	push r12
+	push r13
+	push r14
+	push r15
+
+	mov r13, qword ptr [allModels]
+
+	mov rcx, qword ptr [numModels]
+
+renderModelHead:
+		mov rbx, rcx
+		
+		mov rcx, qword ptr [r13 + rbx * sizeof qword - sizeof qword]
+		mov r14, qword ptr (model ptr [rcx]).cubes
+		mov ecx, dword ptr (model ptr [rcx]).numCubes
+	setCubePositionHead:
+			mov r12, rcx
+
+			mov rax, r12
+			mov rdx, sizeof Cube
+			mul rdx
+			lea rdx, [r14 + rax - sizeof Cube]
+			movups xmm0, xmmword ptr (Cube ptr [rdx]).framePosAdd
+			mov r15, rdx
+			call AddFinalCubePosition
+			xorpd xmm0, xmm0
+			movups xmmword ptr (Cube ptr [r15]).framePosAdd, xmm0
+
+			mov rcx, r12
+			loop setCubePositionHead
+
+		mov rcx, qword ptr [r13 + rbx * sizeof qword - sizeof qword]
+		call RenderModel
+
+		mov rcx, rbx
+	loop renderModelHead
+
+	pop r15
+	pop r14
+	pop r13
+	pop r12
+	pop rbx
+	ret
+RenderModels endp
 
 ;;renders a cube adjusted for input
 ;;stack param: data of cube (Cube struct)

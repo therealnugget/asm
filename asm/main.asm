@@ -103,6 +103,9 @@ Cube struct
 	;;this is the center point of the cube. it will move and rotate with the cube as the cube moves and rotates, so that it can be subtracted from the vertices to find the vertices at the origin.
 	centre real4 0.0, 0.0, 0.0, 0.0
 
+	;the position of the cube which doesn't affect how the cube will be rendered until the end of frame right before the render update.
+	framePosAdd real4 0.0, 0.0, 0.0, 0.0
+
 	rotationX real4 0.0
 	rotationY real4 0.0
 
@@ -141,10 +144,17 @@ heapHandle dq ?
 charBufferMaxVal SMALL_RECT {0, 0, ?, ?}
 charBufferLen dd ?
 maxCharValue dd ?
+camRotationX real4 0.0
+camRotationY real4 0.0
+plrRotationX real4 0.0
+plrRotationY real4 0.0
 SingleDefVec cubeScaleVec, 1.0
 SingleDefVec cameraInputX, 0.0
 SingleDefVec cameraInputY, 0.0
 SingleDefVec cameraInputZ, 0.0
+SingleDefVec playerInputX, 0.0
+SingleDefVec playerInputY, 0.0
+SingleDefVec playerInputZ, 0.0
 initSpeed real4 10.0
 sprintSpeedAdd real4 25.0
 moveSpeed real4 50.0
@@ -158,6 +168,8 @@ align 16
 XAxis real4 1.0, 0.0, 0.0, 0.0
 YAxis real4 0.0, 1.0, 0.0, 0.0
 ZAxis real4 0.0, 0.0, 1.0, 0.0
+worldUp real4 0.0, 1.0, 0.0, 0.0
+worldForward real4 0.0, 0.0, 1.0, 0.0
 charBufferSize COORD {?, ?}
 cumulativeDeltaTime real4 0.0
 frameCounter real4 0.0
@@ -169,10 +181,11 @@ modelsCapacity dq 1
 allModels dq 0
 bIsFirstFrame db -1
 initRotationX db 25
-rotationSpeed real4 0.01
+rotationSpeed real4 2.5
 align 16
+carInitRotation real4 0.35, 0.0, 0.0, 0.0
 carBodyScale real4 1.0, 0.4, 2.0, 1.0
-carBodyPosition real4 0.0, -2.5, -2.7, 0.0
+carBodyPosition real4 0.0, -2.5, -4.5, 0.0
 wheelRelPosition real4 -0.5, 0.0, -0.6, 0.0
 				 real4 -0.5, 0.0,  0.6, 0.0
 				 real4  0.5, 0.0, -0.6, 0.0
@@ -223,10 +236,12 @@ ConvInputToScalar macro posKey, negKey, rotation
 	mov ecx, negKey
 	call GetKey
 	shl al, 1
-	add rsp, 20h
 	sub bl, al
 	movsx ebx, bl
-	cvtsi2ss xmm0, ebx
+	call DeltaTime
+	add rsp, 20h
+	cvtsi2ss xmm1, ebx
+	mulss xmm0, xmm1
 	mulss xmm0, real4 ptr [rotationSpeed]
 	movss real4 ptr [rotation], xmm0
 endm
@@ -414,6 +429,10 @@ addWheelPosition:
 	xor rcx, rcx
 	call MakeTrack
 
+	movups xmm0, xmmword ptr [carInitRotation]
+	xorpd xmm1, xmm1
+	call RotateAllModelsAroundPoint
+
 mainLoopHead:
 
 		mov ecx, KEYCODE_CONTROL
@@ -454,28 +473,25 @@ mainLoopHead:
 		ConvInputToVec KEYCODE_W, KEYCODE_S
 		vmovups ymmword ptr [cameraInputZ], ymm1
 
-		ConvInputToScalar KEYCODE_LEFT, KEYCODE_RIGHT, camRotationY
-		ConvInputToScalar KEYCODE_DOWN, KEYCODE_UP, camRotationX
-
+		ConvInputToScalar KEYCODE_LEFT, KEYCODE_RIGHT, plrRotationY
+		ConvInputToScalar KEYCODE_DOWN, KEYCODE_UP, plrRotationX
 
 		lea rcx, LightDirection
+		xor rdx, rdx
 		call RotateVecByInput
 
 		;this works because the x-value of the worldUp vector is always zero and the z value of the world is considered in front of the camera when it is negative, therefore the rotation transformation doesn't need to be reversed.
 		lea rcx, worldUp
+		xor rdx, rdx
 		call RotateVecByInput
 
-		mov rcx, qword ptr [numModels]
+		lea rcx, worldForward
+		mov rdx, 1
+		call RotateVecByInput
 
-	renderModelHead:
-			mov rbx, rcx
-			
-			mov rax, qword ptr [allModels]
-			mov rcx, qword ptr [rax + rcx * sizeof qword - sizeof qword]
-			call RenderModel
+		call PlayerUpdate
 
-			mov rcx, rbx
-		loop renderModelHead
+		call RenderModels
 
 		mov rcx, stdOutHandle
 		mov rdx, qword ptr [charBuffer]
