@@ -7,6 +7,7 @@ include random.inc
 include transformations.inc
 include cars.inc
 include track.inc
+include physics.inc
 extern GetStdHandle: proc
 extern GetProcessHeap: proc
 extern WriteConsoleA: proc
@@ -410,8 +411,6 @@ addWheelPosition:
 	lea rcx, [rcx * sizeof qword]
 	call MemAlloc
 
-	mov qword ptr [allModels], rax
-
 	mov rcx, 1
 	lea rdx, carBodyScale
 	mov r8, NUM_WHEELS
@@ -430,8 +429,7 @@ addWheelPosition:
 	call MakeTrack
 
 	movups xmm0, xmmword ptr [carInitRotation]
-	xorpd xmm1, xmm1
-	call RotateAllModelsAroundPoint
+	call RotateCameraDown
 
 mainLoopHead:
 
@@ -465,31 +463,24 @@ mainLoopHead:
 		movss real4 ptr [moveSpeed], xmm0
 
 		ConvInputToVec KEYCODE_D, KEYCODE_A
-		vmovups ymmword ptr [cameraInputX], ymm1
+		vmovups ymmword ptr [playerInputX], ymm1
 
 		ConvInputToVec KEYCODE_Q, KEYCODE_E
-		vmovups ymmword ptr [cameraInputY], ymm1
+		vmovups ymmword ptr [playerInputY], ymm1
 
 		ConvInputToVec KEYCODE_W, KEYCODE_S
-		vmovups ymmword ptr [cameraInputZ], ymm1
+		vmovups ymmword ptr [playerInputZ], ymm1
 
 		ConvInputToScalar KEYCODE_LEFT, KEYCODE_RIGHT, plrRotationY
 		ConvInputToScalar KEYCODE_DOWN, KEYCODE_UP, plrRotationX
 
-		lea rcx, LightDirection
-		xor rdx, rdx
-		call RotateVecByInput
-
-		;this works because the x-value of the worldUp vector is always zero and the z value of the world is considered in front of the camera when it is negative, therefore the rotation transformation doesn't need to be reversed.
-		lea rcx, worldUp
-		xor rdx, rdx
-		call RotateVecByInput
-
-		lea rcx, worldForward
-		mov rdx, 1
-		call RotateVecByInput
+		movss xmm0, real4 ptr [camRotationX]
+		insertps xmm0, real4 ptr [camRotationY], INSERT_0_TO_1
+		call RotateGlobalVectors
 
 		call PlayerUpdate
+
+		call PhysicsUpdate
 
 		call RenderModels
 

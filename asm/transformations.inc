@@ -55,31 +55,52 @@ ScaleSphere proc
 	ret
 ScaleSphere endp
 
-;rcx: the location of the vector to rotate, rdx: bool value for whether rotation shold be reversed before it is applied, xmm2: rotation X, xmm3: rotation Y
+;rcx: the location of the vector to rotate, rdx: (dummyByte, dummyByte, useYAxis, reverseRotation), xmm2: rotation X, xmm3: rotation Y
+;if useYAxis is true, the vector will be rotated around the z axis. if useYAxis is false, the vector will be rotated around the worldUp.)
+;if reverseRotation is true, the rotation will be reversed before it is applied to the vector.
 RotateVector proc
 	PushXmm xmm6
 	push rbp
 	mov rbp, rsp
 	sub rsp, sizeof xmmword
 	push rcx
-	xor rdx, 1
-	shl rdx, 1
+
+	xor rax, rax
+	mov al, dl
+
+	shr rdx, BITS_IN_BYTE
 	dec rdx
 	push rdx
+	
+	xor rax, 1
+	shl rax, 1
+	dec rax
+	push rax
 
 	movss xmm6, xmm3
 
 	movups xmm0, xmmword ptr [XAxis]
 	movss xmm1, xmm2
-	cvtsi2ss xmm2, edx
+	cvtsi2ss xmm2, eax
 	mulss xmm1, xmm2
 	call QuatAngleAxis
 	movups xmmword ptr [rbp - sizeof xmmword], xmm0
 	
-	movups xmm0, xmmword ptr [worldUp]
-	movss xmm1, xmm6
+	pop rax
 	pop rdx
-	cvtsi2ss xmm2, edx
+	movq xmm1, rdx
+	insertps xmm1, xmm1, INSERT_0_TO_2
+	insertps xmm1, xmm1, INSERT_0_TO_3
+	vpxor xmm2, xmm1, xmmword ptr [NanVec]
+
+	movups xmm0, xmmword ptr [worldUp]
+	pand xmm0, xmm1
+	movups xmm3, xmmword ptr [YAxis]
+	pand xmm3, xmm2
+	addps xmm0, xmm3
+
+	movss xmm1, xmm6
+	cvtsi2ss xmm2, eax
 	mulss xmm1, xmm2
 	call QuatAngleAxis
 	movups xmm1, xmmword ptr [rbp - sizeof xmmword]
@@ -97,7 +118,9 @@ RotateVector proc
 	ret
 RotateVector endp
 
-;rcx: the location of the vector to rotate, rdx: bool value for whether rotation shold be reversed before it is applied.
+;rcx: the location of the vector to rotate, rdx: (dummyByte, dummyByte, useYAxis, reverseRotation)
+;if useYAxis is true, the vector will be rotated around the z axis. if useYAxis is false, the vector will be rotated around the worldUp.)
+;if reverseRotation is true, the rotation will be reversed before it is applied to the vector.
 RotateVecByInput proc
 	movss xmm2, real4 ptr [camRotationX]
 	movss xmm3, real4 ptr [camRotationY]
@@ -115,6 +138,76 @@ SetSpherePosition macro xmmNewPosition, GPRSphereData
 	insertps xmmNewPosition, xmmNewPosition, INSERT_2_TO_0
 	movss (Sphere ptr [GPRSphereData]).positionZ, xmmNewPosition
 endm
+
+AddScalarPosPoint macro xmmIntermediate, xmmPositionAdd, xmmPositionOrig
+	movss xmmIntermediate, xmmPositionOrig
+	addss xmmIntermediate, xmmPositionAdd
+	movss xmmPositionOrig, xmmIntermediate
+endm
+
+;moves a sphere to a new location
+AddSpherePosition macro xmmPosAddInt, GPRSphereData, xmmIntermediate
+	AddScalarPosPoint xmmIntermediate, xmmPosAddInt, (Sphere ptr [GPRSphereData]).positionX
+	insertps xmmPosAddInt, xmmPosAddInt, INSERT_1_TO_0
+	AddScalarPosPoint xmmIntermediate, xmmPosAddInt, (Sphere ptr [GPRSphereData]).positionY
+	insertps xmmPosAddInt, xmmPosAddInt, INSERT_2_TO_0
+	AddScalarPosPoint xmmIntermediate, xmmPosAddInt, (Sphere ptr [GPRSphereData]).positionZ
+endm
+
+;xmm0: rotation (dummy, dummy, y, x) (dummy is highest part)
+RotateCameraDown proc
+	PushXmm xmm6
+	sub rsp, 20h
+
+	movups xmm6, xmm0
+	call RotateGlobalVectors
+
+	movups xmm0, xmm6
+	xorpd xmm1, xmm1
+	call RotateAllModelsAroundPoint
+
+	add rsp, 20h
+	PopXmm xmm6
+	ret
+RotateCameraDown endp
+
+InsertRotationVectors macro xmmRotationPacked, xmmRotArg1, xmmRotArg2
+	insertps xmmRotArg1, xmmRotationPacked, INSERT_0_TO_0
+	insertps xmmRotArg2, xmmRotationPacked, INSERT_1_TO_0
+endm
+
+;xmm0: rotation (dummy, dummy, y, x) (dummy is highest part)
+RotateGlobalVectors proc
+	PushXmm xmm6
+	sub rsp, 20h
+
+	movups xmm6, xmm0
+	lea rcx, LightDirection
+	xor rdx, rdx
+	mov dl, 1
+	shl rdx, BITS_IN_BYTE
+	InsertRotationVectors xmm6, xmm2, xmm3
+	call RotateVector
+
+	;this works because the x-value of the worldUp vector is always zero and the z value of the world is considered in front of the camera when it is negative, therefore the rotation transformation doesn't need to be reversed.
+	lea rcx, worldUp
+	xor rdx, rdx
+	mov dl, 1
+	shl rdx, BITS_IN_BYTE
+	InsertRotationVectors xmm6, xmm2, xmm3
+	call RotateVector
+
+	lea rcx, worldForward
+	xor rdx, rdx
+	mov dl, 1
+	shl rdx, BITS_IN_BYTE
+	InsertRotationVectors xmm6, xmm2, xmm3
+	call RotateVector
+
+	add rsp, 20h
+	PopXmm xmm6
+	ret
+RotateGlobalVectors endp
 
 ;xmm0: rotation (dummy, dummy, y, x) (dummy is highest part), xmm1: point (dummy, z, y, x)
 RotateAllModelsAroundPoint proc
@@ -349,6 +442,90 @@ ScaleCube proc
 	ret
 ScaleCube endp
 
+;position is intermediate as well
+SetCubePosition macro cubePtr, xmmPositionInt
+	subps xmmPositionInt, xmmword ptr (Cube ptr [cubePtr]).centre
+	movups xmmword ptr (Cube ptr [cubePtr]).framePosAdd, xmmPositionInt
+endm
+
+;position is intermediate as well
+AddCubePosition macro cubePtr, xmmPositionInt
+	addps xmmPositionInt, xmmword ptr (Cube ptr [cubePtr]).framePosAdd
+	movups xmmword ptr (Cube ptr [cubePtr]).framePosAdd, xmmPositionInt
+endm
+
+;rcx: ptr to model struct data
+;returns model position in xmm0
+GetModelPosition proc
+	mov rax, qword ptr (model ptr [rcx]).cubes
+	movups xmm0, xmmword ptr (Cube ptr [rax]).centre
+	addps xmm0, xmmword ptr (model ptr [rcx]).addFramePosition
+	ret
+GetModelPosition endp
+
+;xmmPositionAdd: INTERMEDIATE position add (dummy, z, y, x) (dummy is highest part), modelPtr: ptr to model struct data
+AddModelPosition macro modelPtr, xmmPositionAdd
+	addps xmmPositionAdd, (model ptr [modelPtr]).addFramePosition
+	movups (model ptr [modelPtr]).addFramePosition, xmmPositionAdd
+endm
+
+;xmm0: position add (dummy, z, y, x) (dummy is highest part), rdx: ptr to model struct data
+AddFinalModelPosition proc
+	push r14
+	push r13
+	push r12
+	PushXmm xmm6
+	push rbx
+	sub rsp, 20h
+
+	movups xmm6, xmm0
+	mov rbx, rdx
+	mov r13, qword ptr (model ptr [rbx]).cubes
+	mov r14, qword ptr (model ptr [rbx]).spheres
+
+	mov ecx, (model ptr [rbx]).numCubes
+	test ecx, -1
+	jz noCubes
+	AddCubePositionLoop:
+		mov r12, rcx
+
+		mov rax, rcx
+		mov rcx, sizeof Cube
+		mul rcx
+		lea rdx, [r13 + rax - sizeof Cube]
+		movups xmm0, xmm6
+		call AddFinalCubePosition
+
+		mov rcx, r12
+		loop AddCubePositionLoop
+
+noCubes:
+	mov ecx, (model ptr [rbx]).numSpheres
+	test ecx, -1
+	jz endFunc
+	AddSpherePositionLoop:
+		mov r12, rcx
+		
+		mov rax, rcx
+		mov rcx, sizeof Sphere
+		mul rcx
+		lea rax, [r14 + rax - sizeof Sphere]
+		movaps xmm1, xmm6
+		AddSpherePosition xmm1, rax, xmm0
+
+		mov rcx, r12
+		loop AddSpherePositionLoop
+
+endFunc:
+	add rsp, 20h
+	pop rbx
+	PopXmm xmm6
+	pop r12
+	pop r13
+	pop r14
+	ret
+AddFinalModelPosition endp
+
 ;;adds to a cube's vertices and centre
 ;;xmm0: position add (dummy, z, y, x) (dummy is highest part), rdx: ptr to Cube struct data
 AddFinalCubePosition proc
@@ -414,14 +591,5 @@ SetFinalCubePosition proc
 	pop rbp
 	ret
 SetFinalCubePosition endp
-
-SetCubePosition macro cubePtr, xmmPositionInt
-	subps xmmPositionInt, xmmword ptr (Cube ptr [cubePtr]).centre
-	movups xmmword ptr (Cube ptr [cubePtr]).framePosAdd, xmmPositionInt
-endm
-
-MoveCube macro cubePtr, xmmPosition
-	addps xmmword ptr (Cube ptr [cubePtr]).framePosAdd, xmmPosition
-endm
 
 endif

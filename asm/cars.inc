@@ -7,6 +7,9 @@ model struct
 	spheres dq 0
 	numCubes dd 0
 	numSpheres dd 0
+
+	align 16
+	addFramePosition real4 0.0, 0.0, 0.0, 0.0
 model ends
 
 AllocModelObject macro objectType, numObjAddress, defaultObjType, defaultObjHeadLbl
@@ -201,6 +204,9 @@ noSphereInit:
 	lea rdx, qword ptr [rbp - sizeof qword]
 	mov r8, sizeof qword
 	call MemCopy
+
+	xorpd xmm0, xmm0
+	movups xmmword ptr (model ptr [rbx]).addFramePosition, xmm0
 
 	mov rax, rbx
 	

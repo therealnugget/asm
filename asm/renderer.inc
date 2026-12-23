@@ -1368,10 +1368,7 @@ RenderSphere endp
 
 RenderModels proc
 	push rbx
-	push r12
 	push r13
-	push r14
-	push r15
 
 	mov r13, qword ptr [allModels]
 
@@ -1381,34 +1378,12 @@ renderModelHead:
 		mov rbx, rcx
 		
 		mov rcx, qword ptr [r13 + rbx * sizeof qword - sizeof qword]
-		mov r14, qword ptr (model ptr [rcx]).cubes
-		mov ecx, dword ptr (model ptr [rcx]).numCubes
-	setCubePositionHead:
-			mov r12, rcx
-
-			mov rax, r12
-			mov rdx, sizeof Cube
-			mul rdx
-			lea rdx, [r14 + rax - sizeof Cube]
-			movups xmm0, xmmword ptr (Cube ptr [rdx]).framePosAdd
-			mov r15, rdx
-			call AddFinalCubePosition
-			xorpd xmm0, xmm0
-			movups xmmword ptr (Cube ptr [r15]).framePosAdd, xmm0
-
-			mov rcx, r12
-			loop setCubePositionHead
-
-		mov rcx, qword ptr [r13 + rbx * sizeof qword - sizeof qword]
 		call RenderModel
 
 		mov rcx, rbx
 	loop renderModelHead
 
-	pop r15
-	pop r14
 	pop r13
-	pop r12
 	pop rbx
 	ret
 RenderModels endp
