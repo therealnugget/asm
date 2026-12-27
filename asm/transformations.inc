@@ -192,16 +192,13 @@ RotateGlobalVectors proc
 	;this works because the x-value of the worldUp vector is always zero and the z value of the world is considered in front of the camera when it is negative, therefore the rotation transformation doesn't need to be reversed.
 	lea rcx, worldUp
 	xor rdx, rdx
-	mov dl, 1
-	shl rdx, BITS_IN_BYTE
 	InsertRotationVectors xmm6, xmm2, xmm3
 	call RotateVector
 
 	lea rcx, worldForward
 	xor rdx, rdx
-	mov dl, 1
-	shl rdx, BITS_IN_BYTE
-	InsertRotationVectors xmm6, xmm2, xmm3
+	insertps xmm2, xmm6, INSERT_0_TO_0
+	insertps xmm3, xmm6, INSERT_1_TO_0
 	call RotateVector
 
 	add rsp, 20h
@@ -529,9 +526,9 @@ AddFinalModelPosition endp
 ;;adds to a cube's vertices and centre
 ;;xmm0: position add (dummy, z, y, x) (dummy is highest part), rdx: ptr to Cube struct data
 AddFinalCubePosition proc
-	movss xmm1, (Cube ptr [rdx]).centre
+	movups xmm1, (Cube ptr [rdx]).centre
 	addps xmm1, xmm0
-	movss (Cube ptr [rdx]).centre, xmm1
+	movups (Cube ptr [rdx]).centre, xmm1
 
 	vmovups ymm1, ymmword ptr (Cube ptr [rdx]).xVert
 	movss xmm4, xmm0

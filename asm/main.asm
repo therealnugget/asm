@@ -8,6 +8,7 @@ include transformations.inc
 include cars.inc
 include track.inc
 include physics.inc
+include math.inc
 extern GetStdHandle: proc
 extern GetProcessHeap: proc
 extern WriteConsoleA: proc
@@ -178,15 +179,15 @@ frameWaitTimeF real4 0.005
 ;main body is always cube 0, that way we can get the position easily.
 mainCarModel dq 0
 numModels dq 0
-modelsCapacity dq 1
+modelsCapacity dq 0
 allModels dq 0
 bIsFirstFrame db -1
 initRotationX db 25
-rotationSpeed real4 2.5
+camRotationSpeed real4 2.5
 align 16
 carInitRotation real4 0.35, 0.0, 0.0, 0.0
 carBodyScale real4 1.0, 0.4, 2.0, 1.0
-carBodyPosition real4 0.0, -2.5, -4.5, 0.0
+carBodyPosition real4 0.0, -1.5, -2.5, 0.0
 wheelRelPosition real4 -0.5, 0.0, -0.6, 0.0
 				 real4 -0.5, 0.0,  0.6, 0.0
 				 real4  0.5, 0.0, -0.6, 0.0
@@ -243,7 +244,7 @@ ConvInputToScalar macro posKey, negKey, rotation
 	add rsp, 20h
 	cvtsi2ss xmm1, ebx
 	mulss xmm0, xmm1
-	mulss xmm0, real4 ptr [rotationSpeed]
+	mulss xmm0, real4 ptr [camRotationSpeed]
 	movss real4 ptr [rotation], xmm0
 endm
 
@@ -296,7 +297,7 @@ main proc
 	mov rbp, rsp
 
 	;the sizeof xmmword is to calculate the cube's position rotation for the x axis, so that when that of the y is calculated, the x can be loaded back in before the quaternions are multiplied.
-	sub rsp, 32 + 16
+	sub rsp, 32 + 24
 
 	movups xmm0, xmmword ptr [LightDirection]
 	Vec3NormalizeMacro xmm0, xmm1, xmm2
@@ -407,10 +408,6 @@ addWheelPosition:
 		movups xmmword ptr [rdx + rax - sizeof xmmword], xmm0
 	loop addWheelPosition
 
-	mov rcx, qword ptr [modelsCapacity]
-	lea rcx, [rcx * sizeof qword]
-	call MemAlloc
-
 	mov rcx, 1
 	lea rdx, carBodyScale
 	mov r8, NUM_WHEELS
@@ -420,6 +417,7 @@ addWheelPosition:
 	mov qword ptr [rsp + 32], rax
 	lea rax, wheelRelPosition
 	mov qword ptr [rsp + 32 + 8], rax
+	mov qword ptr [rsp + 32 + 16], 1
 
 	call MakeModel
 	add rsp, 16
@@ -473,6 +471,8 @@ mainLoopHead:
 
 		ConvInputToScalar KEYCODE_LEFT, KEYCODE_RIGHT, plrRotationY
 		ConvInputToScalar KEYCODE_DOWN, KEYCODE_UP, plrRotationX
+
+		call PlayerEarlyUpdate
 
 		movss xmm0, real4 ptr [camRotationX]
 		insertps xmm0, real4 ptr [camRotationY], INSERT_0_TO_1

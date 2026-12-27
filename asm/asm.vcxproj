@@ -148,6 +148,7 @@
       <FileType>Document</FileType>
     </MASM>
     <None Include="cars.inc" />
+    <None Include="math.inc" />
     <None Include="memory.inc" />
     <None Include="physics.inc" />
     <None Include="player.inc" />

@@ -18,7 +18,7 @@ MakeTrack proc
 	push rbx
 	push rbp
 	mov rbp, rsp
-	sub rsp, sizeof xmmword + 30h
+	sub rsp, sizeof xmmword + 38h
 
 	call PlayerPos
 	movups xmm6, xmm0
@@ -31,6 +31,7 @@ MakeTrack proc
 	lea rax, [rbp - sizeof xmmword]
 	mov qword ptr [rsp + 32], rax
 	mov qword ptr [rsp + 32 + 8], 0
+	mov qword ptr [rsp + 32 + 16], 0
 	call MakeModel
 	mov rbx, rax
 

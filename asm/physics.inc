@@ -1,8 +1,32 @@
 ifndef physicsInc
 .data
 physicsInc equ 1
+global_friction_ss equ 0.025
+
+;rigidbodies are calloced within models
+RigidBody struct
+	
+	align 16
+	velocity real4 0.0, 0.0, 0.0, 0.0
+	force real4 0.0, 0.0, 0.0, 0.0
+RigidBody ends
+align 16
+global_friction real4 global_friction_ss, global_friction_ss, global_friction_ss, global_friction_ss
 
 .code
+AddVelocity macro rbPtr, velocityAddXmmInt
+	addps velocityAddXmmInt, xmmword ptr (RigidBody ptr [rbPtr]).velocity
+	movups xmmword ptr (RigidBody ptr [rbPtr]).velocity, velocityAddXmmInt
+endm
+
+;xmm0: force to add, rdx: ptr to RigidBody
+AddForce proc
+	movups xmm1, xmmword ptr (RigidBody ptr [rdx]).force
+	addps xmm0, xmm1
+	movups xmmword ptr (RigidBody ptr [rdx]).force, xmm0
+	ret
+Addforce endp
+
 PhysicsUpdate proc
 	push rbx
 	push r12
@@ -13,15 +37,45 @@ PhysicsUpdate proc
 	sub rsp, 20h
 
 	mov rbx, qword ptr [allModels]
-	mov rcx, qword ptr [numModels]
+	mov r12, qword ptr [numModels]
 
 	applyPhysicsLoop:
-		mov r12, rcx
 
+		mov rax, qword ptr [rbx + r12 * sizeof qword - sizeof qword]
+		mov r14, rax
+		mov r13, (model ptr [r14]).rb
+		test r13, -1
+		jz noPhysics
+		call DeltaTime
+		vbroadcastss ymm0, xmm0
+		movups xmm1, (RigidBody ptr [r13]).force
+		mulps xmm1, xmm0
+		AddVelocity r13, xmm1
+		xorpd xmm1, xmm1
+		movups (RigidBody ptr [r13]).force, xmm1
 
+		movups xmm6, (RigidBody ptr [r13]).velocity
+		mulps xmm6, xmm0
+		AddModelPosition r14, xmm6
 
-		mov rcx, r12
-		loop applyPhysicsLoop
+		movups xmm0, (RigidBody ptr [r13]).velocity
+		xorpd xmm3, xmm3
+		cmpps xmm3, xmm0, GREATER_VEC_CMP
+		pand xmm3, xmmword ptr [SIGN_BIT_MASK_F]
+		movups xmm1, xmmword ptr [global_friction]
+		mulps xmm1, xmm0
+		movaps xmm2, xmm0
+		pand xmm2, xmmword ptr [ABS_VALUE_MASK_F]
+		minps xmm1, xmm2
+		por xmm1, xmm3
+		subps xmm0, xmm1
+
+		movups (RigidBody ptr [r13]).velocity, xmm0
+	noPhysics:
+
+		dec r12
+		test r12, -1
+		jnz applyPhysicsLoop
 
 	mov rcx, qword ptr [numModels]
 	addModelPosLoop:

@@ -3,13 +3,16 @@ ifndef carsInc
 carsInc equ 1
 
 model struct
+	align 16
+	addFramePosition real4 0.0, 0.0, 0.0, 0.0
+
 	cubes dq 0
 	spheres dq 0
 	numCubes dd 0
 	numSpheres dd 0
 
-	align 16
-	addFramePosition real4 0.0, 0.0, 0.0, 0.0
+	;if model doesn't have a rigidbody, rb is left as 0.
+	rb dq 0
 model ends
 
 AllocModelObject macro objectType, numObjAddress, defaultObjType, defaultObjHeadLbl
@@ -40,7 +43,7 @@ defaultObjHeadLbl:
 endm
 
 .code
-;rcx: num cubes (qword), rdx: cube scales (xmmword ptr), r8: num spheres (qword), r9: sphere scales (real4 ptr where each element is one real4), stack param #1: cube positions (xmmword ptr), stack param #2: sphere positions (xmmword ptr)
+;rcx: num cubes (qword), rdx: cube scales (xmmword ptr), r8: num spheres (qword), r9: sphere scales (real4 ptr where each element is one real4), stack param #1: cube positions (xmmword ptr), stack param #2: sphere positions (xmmword ptr), stack param #3: bCreateRigidBody (bool)
 ;returns ptr to model in rax.
 MakeModel proc
 	;accounting for return addr
@@ -91,12 +94,15 @@ noNumError:
 	mov rcx, rax
 	mov rbx, rcx
 	mov rdx, qword ptr [allModels]
+	test rdx, -1
+	jz noPastAllModels
 	mov r8, qword ptr [modelsCapacity]
 	lea r8, [r8 * sizeof qword]
 	call MemCopy
 	
 	mov rcx, qword ptr [allModels]
 	call MemFree
+noPastAllModels:
 	mov qword ptr [allModels], rbx
 	
 noResize:
@@ -107,9 +113,9 @@ noResize:
 	
 	MAKE_MODEL_SHADOW_STCK_START equ 32
 	mov rcx, qword ptr [rbp + MAKE_MODEL_SHADOW_STCK_START + 8]
-	mov (model ptr [rax]).numCubes, ecx
+	mov dword ptr (model ptr [rax]).numCubes, ecx
 	mov rcx, qword ptr [rbp + MAKE_MODEL_SHADOW_STCK_START + 24]
-	mov (model ptr [rax]).numSpheres, ecx
+	mov dword ptr (model ptr [rax]).numSpheres, ecx
 	
 	mov r12, qword ptr [rbp + MAKE_MODEL_SHADOW_STCK_START + 8]
 	test r12, -1
@@ -130,6 +136,16 @@ noCubesAlloc:
 	mov (model ptr [rcx]).spheres, rbx
 
 noSphereAlloc:
+
+	mov rax, qword ptr [rbp + MAKE_MODEL_SHADOW_STCK_START + 56]
+	test rax, -1
+	mov r12, rcx
+	jz noRigidBody
+	mov ecx, sizeof rigidBody
+	call MemCalloc
+	;this isn't a typo, rax will either contain 0 or the allocated rigidbody ptr by this point.
+noRigidBody:
+	mov qword ptr (model ptr [r12]).rb, rax
 
 	mov rcx, qword ptr [rbp + MAKE_MODEL_SHADOW_STCK_START + 8]
 	test rcx, -1
