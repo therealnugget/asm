@@ -7,6 +7,7 @@ include random.inc
 include transformations.inc
 include cars.inc
 include track.inc
+include player.inc
 include physics.inc
 include math.inc
 extern GetStdHandle: proc
@@ -187,7 +188,7 @@ camRotationSpeed real4 2.5
 align 16
 carInitRotation real4 0.35, 0.0, 0.0, 0.0
 carBodyScale real4 1.0, 0.4, 2.0, 1.0
-carBodyPosition real4 0.0, -1.5, -2.5, 0.0
+carBodyPosition real4 0.0, -1.5, -3.0, 0.0
 wheelRelPosition real4 -0.5, 0.0, -0.6, 0.0
 				 real4 -0.5, 0.0,  0.6, 0.0
 				 real4  0.5, 0.0, -0.6, 0.0
@@ -460,29 +461,29 @@ mainLoopHead:
 		addss xmm0, real4 ptr [initSpeed]
 		movss real4 ptr [moveSpeed], xmm0
 
-		ConvInputToVec KEYCODE_D, KEYCODE_A
-		vmovups ymmword ptr [playerInputX], ymm1
+		ConvInputToVec KEYCODE_RIGHT, KEYCODE_LEFT
+		vmovups ymmword ptr [cameraInputX], ymm1
 
 		ConvInputToVec KEYCODE_Q, KEYCODE_E
-		vmovups ymmword ptr [playerInputY], ymm1
+		vmovups ymmword ptr [cameraInputY], ymm1
 
-		ConvInputToVec KEYCODE_W, KEYCODE_S
-		vmovups ymmword ptr [playerInputZ], ymm1
+		ConvInputToVec KEYCODE_UP, KEYCODE_DOWN
+		vmovups ymmword ptr [cameraInputZ], ymm1
 
 		ConvInputToScalar KEYCODE_LEFT, KEYCODE_RIGHT, plrRotationY
 		ConvInputToScalar KEYCODE_DOWN, KEYCODE_UP, plrRotationX
 
 		call PlayerEarlyUpdate
 
-		movss xmm0, real4 ptr [camRotationX]
-		insertps xmm0, real4 ptr [camRotationY], INSERT_0_TO_1
-		call RotateGlobalVectors
-
 		call PlayerUpdate
 
 		call PhysicsUpdate
 
 		call RenderModels
+
+		movss xmm0, real4 ptr [camRotationX]
+		insertps xmm0, real4 ptr [camRotationY], INSERT_0_TO_1
+		call RotateGlobalVectors
 
 		mov rcx, stdOutHandle
 		mov rdx, qword ptr [charBuffer]

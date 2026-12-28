@@ -55,6 +55,23 @@ ScaleSphere proc
 	ret
 ScaleSphere endp
 
+;xmm0: vector2 to rotate, rdx: (dummyByte, dummyByte, useYAxis, reverseRotation), xmm2: rotation X, xmm3: rotation Y
+;if useYAxis is true, the vector will be rotated around the z axis. if useYAxis is false, the vector will be rotated around the worldUp.)
+;if reverseRotation is true, the rotation will be reversed before it is applied to the vector.
+;returns rotated vector in xmm0
+RotateVector2 proc
+	movups xmmword ptr [rsp - sizeof xmmword], xmm0
+	sub rsp, 20h
+
+	lea rcx, [rsp - sizeof xmmword - 20h]
+	call RotateVector
+
+	movups xmm0, xmmword ptr [rsp - sizeof xmmword]
+
+	add rsp, 20h
+	ret
+RotateVector2 endp
+
 ;rcx: the location of the vector to rotate, rdx: (dummyByte, dummyByte, useYAxis, reverseRotation), xmm2: rotation X, xmm3: rotation Y
 ;if useYAxis is true, the vector will be rotated around the z axis. if useYAxis is false, the vector will be rotated around the worldUp.)
 ;if reverseRotation is true, the rotation will be reversed before it is applied to the vector.
@@ -340,13 +357,28 @@ RotateCubeAroundPoint proc
 	push rbp
 	mov rbp, rsp
 	sub rsp, sizeof ymmword * 10 + sizeof xmmword
-	
+
+	movaps xmm6, xmm0
+	movaps xmm7, xmm1
 	mov rbx, r8
+	
+	movups xmm0, xmmword ptr (Cube ptr [rbx]).centre
+	subps xmm0, xmm7
+	insertps xmm2, xmm6, INSERT_0_TO_0
+	insertps xmm3, xmm6, INSERT_1_TO_0
+	xor rdx, rdx
+	call RotateVector2
+	addps xmm0, xmm7
+	movups xmmword ptr (Cube ptr [rbx]).centre, xmm0
+	
+	movaps xmm0, xmm6
+	movaps xmm1, xmm7
+
 	vmovups ymm5, ymmword ptr (Cube ptr [rbx]).xVert
 	vmovups ymm2, ymmword ptr (Cube ptr [rbx]).yVert
 	vmovups ymm3, ymmword ptr (Cube ptr [rbx]).zVert
 
-	movups xmm8, xmm1
+	movaps xmm8, xmm1
 	SubPosPoint ymm5, ymm4, xmm4, xmm8, 0
 	SubPosPoint ymm2, ymm4, xmm4, xmm8, 1
 	SubPosPoint ymm3, ymm4, xmm4, xmm8, 2
@@ -356,7 +388,7 @@ RotateCubeAroundPoint proc
 	movss xmm6, xmm0
 	RotateCube ymm5, ymm2, ymm3, rotated_points_loc_rotate_cube_pt
 
-	movups xmm1, xmm8
+	movaps xmm1, xmm8
 	AddPosPoint ymm5, ymm4, xmm4, xmm8, 0
 	AddPosPoint ymm2, ymm4, xmm4, xmm8, 1
 	AddPosPoint ymm3, ymm4, xmm4, xmm8, 2
@@ -419,7 +451,7 @@ ScaleCube proc
 	movss xmm6, real4 ptr (Cube ptr [r12]).rotationX
 	movss xmm7, real4 ptr (Cube ptr [r12]).rotationY
 	RotateCube ymm4, ymm5, ymm2, rotated_points_loc_scale_cube
-	
+
 	lea rax, (Cube ptr [r12]).centre
 	AddPosOrigin ymm4, ymm3, xmm3, rax, 0
 	AddPosOrigin ymm5, ymm3, xmm3, rax, 1

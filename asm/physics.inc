@@ -19,6 +19,14 @@ AddVelocity macro rbPtr, velocityAddXmmInt
 	movups xmmword ptr (RigidBody ptr [rbPtr]).velocity, velocityAddXmmInt
 endm
 
+SetVelocity macro rbPtr, newVel
+	movups xmmword ptr (RigidBody ptr [rbPtr]).velocity, newVel
+endm
+
+SetForce macro rbPtr, newForce
+	movups xmmword ptr (RigidBody ptr [rbPtr]).force, newForce
+endm
+
 ;xmm0: force to add, rdx: ptr to RigidBody
 AddForce proc
 	movups xmm1, xmmword ptr (RigidBody ptr [rdx]).force
@@ -34,7 +42,13 @@ PhysicsUpdate proc
 	push r14
 	push r15
 	PushXmm xmm6
-	sub rsp, 20h
+	push rbp
+	mov rbp, rsp
+	sub rsp, 20h + sizeof xmmword
+
+	call DeltaTime
+	vbroadcastss ymm0, xmm0
+	movups xmmword ptr [rbp - 20h - sizeof xmmword], xmm0
 
 	mov rbx, qword ptr [allModels]
 	mov r12, qword ptr [numModels]
@@ -46,8 +60,7 @@ PhysicsUpdate proc
 		mov r13, (model ptr [r14]).rb
 		test r13, -1
 		jz noPhysics
-		call DeltaTime
-		vbroadcastss ymm0, xmm0
+		movups xmm0, xmmword ptr [rbp - 20h - sizeof xmmword]
 		movups xmm1, (RigidBody ptr [r13]).force
 		mulps xmm1, xmm0
 		AddVelocity r13, xmm1
@@ -77,11 +90,10 @@ PhysicsUpdate proc
 		test r12, -1
 		jnz applyPhysicsLoop
 
-	mov rcx, qword ptr [numModels]
+	mov r12, qword ptr [numModels]
 	addModelPosLoop:
-		mov r12, rcx
 
-		mov rcx, qword ptr [rbx + rcx * sizeof qword - sizeof qword]
+		mov rcx, qword ptr [rbx + r12 * sizeof qword - sizeof qword]
 		movd xmm6, rcx
 		mov r14, qword ptr (model ptr [rcx]).cubes
 		mov ecx, dword ptr (model ptr [rcx]).numCubes
@@ -90,7 +102,7 @@ PhysicsUpdate proc
 
 		addCubePosLoop:
 			mov r13, rcx
-
+			
 			lea rdx, [r14 + rcx * sizeof qword - sizeof qword]
 			mov r15, rdx
 			movups xmm0, (Cube ptr [r15]).framePosAdd
@@ -108,11 +120,30 @@ PhysicsUpdate proc
 		movd rdx, xmm6
 		xorpd xmm0, xmm0
 		movups xmmword ptr (model ptr [rdx]).addFramePosition, xmm0
-		
-		mov rcx, r12
-		loop addModelPosLoop
 
-	add rsp, 20h
+		movd rcx, xmm6
+		call GetModelPosition
+		movups xmm1, xmm0
+		movd r13, xmm6
+		mov r8, r13
+		movss xmm0, real4 ptr (model ptr [r13]).rotationX
+		insertps xmm0, real4 ptr (model ptr [r13]).rotationY, INSERT_0_TO_1
+		insertps xmm2, xmm0, INSERT_1_TO_0
+		comiss xmm2, real4 ptr [zero]
+		jz noError
+		int 3
+	noError:
+		call RotateModelAroundPoint
+		xorpd xmm0, xmm0
+		movss real4 ptr (model ptr [r13]).rotationX, xmm0
+		movss real4 ptr (model ptr [r13]).rotationY, xmm0
+		
+		dec r12
+		test r12, -1
+		jnz addModelPosLoop
+
+	mov rsp, rbp
+	pop rbp
 	PopXmm xmm6
 	pop r15
 	pop r14

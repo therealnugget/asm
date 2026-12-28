@@ -5,6 +5,9 @@ carsInc equ 1
 model struct
 	align 16
 	addFramePosition real4 0.0, 0.0, 0.0, 0.0
+	;the rotations are contemporary
+	rotationX real4 0.0
+	rotationY real4 0.0
 
 	cubes dq 0
 	spheres dq 0
@@ -108,7 +111,7 @@ noPastAllModels:
 noResize:
 
 	mov ecx, sizeof model
-	call MemAlloc
+	call MemCalloc
 	mov qword ptr [rbp - sizeof qword], rax
 	
 	MAKE_MODEL_SHADOW_STCK_START equ 32
@@ -220,9 +223,6 @@ noSphereInit:
 	lea rdx, qword ptr [rbp - sizeof qword]
 	mov r8, sizeof qword
 	call MemCopy
-
-	xorpd xmm0, xmm0
-	movups xmmword ptr (model ptr [rbx]).addFramePosition, xmm0
 
 	mov rax, rbx
 	

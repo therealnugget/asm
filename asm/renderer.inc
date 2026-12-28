@@ -1236,6 +1236,13 @@ RenderSphere proc
 	;xmm8: the current pixel coordinate
 	vsubps xmm8, xmm0, xmm12
 
+	vcmpss xmm1, xmm0, xmm0, NOT_EQU_VEC_CMP
+	movd eax, xmm1
+	extractps edx, xmm1, INSERT_1
+	and eax, edx
+	test eax, -1
+	jnz endFunc
+
 	movzx ebx, (SMALL_RECT ptr [charBufferMaxVal]).Right
 	movzx r10d, (SMALL_RECT ptr [charBufferMaxVal]).Bottom
 
