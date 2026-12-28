@@ -56,24 +56,28 @@ ScaleSphere proc
 ScaleSphere endp
 
 ;xmm0: vector2 to rotate, rdx: (dummyByte, dummyByte, useYAxis, reverseRotation), xmm2: rotation X, xmm3: rotation Y
-;if useYAxis is true, the vector will be rotated around the z axis. if useYAxis is false, the vector will be rotated around the worldUp.)
+;if useYAxis is true, the vector will be rotated around the y axis. if useYAxis is false, the vector will be rotated around the worldUp.)
 ;if reverseRotation is true, the rotation will be reversed before it is applied to the vector.
 ;returns rotated vector in xmm0
 RotateVector2 proc
-	movups xmmword ptr [rsp - sizeof xmmword], xmm0
-	sub rsp, 20h
+	push rbp
+	mov rbp, rsp
+	sub rsp, 20h + sizeof xmmword
+	ROTATE_VECTOR_2_ROTATED_VEC_LOC equ rbp - sizeof xmmword
+	movups xmmword ptr [ROTATE_VECTOR_2_ROTATED_VEC_LOC], xmm0
 
-	lea rcx, [rsp - sizeof xmmword - 20h]
+	lea rcx, [ROTATE_VECTOR_2_ROTATED_VEC_LOC]
 	call RotateVector
 
-	movups xmm0, xmmword ptr [rsp - sizeof xmmword]
+	movups xmm0, xmmword ptr [ROTATE_VECTOR_2_ROTATED_VEC_LOC]
 
-	add rsp, 20h
+	mov rsp, rbp
+	pop rbp
 	ret
 RotateVector2 endp
 
 ;rcx: the location of the vector to rotate, rdx: (dummyByte, dummyByte, useYAxis, reverseRotation), xmm2: rotation X, xmm3: rotation Y
-;if useYAxis is true, the vector will be rotated around the z axis. if useYAxis is false, the vector will be rotated around the worldUp.)
+;if useYAxis is true, the vector will be rotated around the y axis. if useYAxis is false, the vector will be rotated around the worldUp.)
 ;if reverseRotation is true, the rotation will be reversed before it is applied to the vector.
 RotateVector proc
 	PushXmm xmm6
@@ -136,7 +140,7 @@ RotateVector proc
 RotateVector endp
 
 ;rcx: the location of the vector to rotate, rdx: (dummyByte, dummyByte, useYAxis, reverseRotation)
-;if useYAxis is true, the vector will be rotated around the z axis. if useYAxis is false, the vector will be rotated around the worldUp.)
+;if useYAxis is true, the vector will be rotated around the y axis. if useYAxis is false, the vector will be rotated around the worldUp.)
 ;if reverseRotation is true, the rotation will be reversed before it is applied to the vector.
 RotateVecByInput proc
 	movss xmm2, real4 ptr [camRotationX]
@@ -320,7 +324,7 @@ RotateSphereAroundPoint proc
 	sub rsp, sizeof xmmword
 
 	mov rbx, r8
-	movss xmm6, xmm1
+	movups xmm6, xmm1
 	movss xmm2, (Sphere ptr [rbx]).positionX
 	insertps xmm2, (Sphere ptr [rbx]).positionY, INSERT_0_TO_1
 	insertps xmm2, (Sphere ptr [rbx]).positionZ, INSERT_0_TO_2
@@ -358,9 +362,9 @@ RotateCubeAroundPoint proc
 	mov rbp, rsp
 	sub rsp, sizeof ymmword * 10 + sizeof xmmword
 
+	mov rbx, r8
 	movaps xmm6, xmm0
 	movaps xmm7, xmm1
-	mov rbx, r8
 	
 	movups xmm0, xmmword ptr (Cube ptr [rbx]).centre
 	subps xmm0, xmm7
@@ -379,9 +383,9 @@ RotateCubeAroundPoint proc
 	vmovups ymm3, ymmword ptr (Cube ptr [rbx]).zVert
 
 	movaps xmm8, xmm1
-	SubPosPoint ymm5, ymm4, xmm4, xmm8, 0
-	SubPosPoint ymm2, ymm4, xmm4, xmm8, 1
-	SubPosPoint ymm3, ymm4, xmm4, xmm8, 2
+	SubPosPoint ymm5, ymm4, xmm4, xmm8, INSERT_0_TO_0
+	SubPosPoint ymm2, ymm4, xmm4, xmm8, INSERT_1_TO_0
+	SubPosPoint ymm3, ymm4, xmm4, xmm8, INSERT_2_TO_0
 
 	rotated_points_loc_rotate_cube_pt equ rbp - sizeof ymmword * 3
 	insertps xmm7, xmm0, INSERT_1_TO_0
@@ -389,9 +393,9 @@ RotateCubeAroundPoint proc
 	RotateCube ymm5, ymm2, ymm3, rotated_points_loc_rotate_cube_pt
 
 	movaps xmm1, xmm8
-	AddPosPoint ymm5, ymm4, xmm4, xmm8, 0
-	AddPosPoint ymm2, ymm4, xmm4, xmm8, 1
-	AddPosPoint ymm3, ymm4, xmm4, xmm8, 2
+	AddPosPoint ymm5, ymm4, xmm4, xmm8, INSERT_0_TO_0
+	AddPosPoint ymm2, ymm4, xmm4, xmm8, INSERT_1_TO_0
+	AddPosPoint ymm3, ymm4, xmm4, xmm8, INSERT_2_TO_0
 
 	vmovups (Cube ptr [rbx]).xVert, ymm5
 	vmovups (Cube ptr [rbx]).yVert, ymm2

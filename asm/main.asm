@@ -188,7 +188,7 @@ camRotationSpeed real4 2.5
 align 16
 carInitRotation real4 0.35, 0.0, 0.0, 0.0
 carBodyScale real4 1.0, 0.4, 2.0, 1.0
-carBodyPosition real4 0.0, -1.5, -3.0, 0.0
+carBodyPosition real4 0.0, -0.8, -4.0, 0.0
 wheelRelPosition real4 -0.5, 0.0, -0.6, 0.0
 				 real4 -0.5, 0.0,  0.6, 0.0
 				 real4  0.5, 0.0, -0.6, 0.0

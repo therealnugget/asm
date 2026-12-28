@@ -128,11 +128,6 @@ PhysicsUpdate proc
 		mov r8, r13
 		movss xmm0, real4 ptr (model ptr [r13]).rotationX
 		insertps xmm0, real4 ptr (model ptr [r13]).rotationY, INSERT_0_TO_1
-		insertps xmm2, xmm0, INSERT_1_TO_0
-		comiss xmm2, real4 ptr [zero]
-		jz noError
-		int 3
-	noError:
 		call RotateModelAroundPoint
 		xorpd xmm0, xmm0
 		movss real4 ptr (model ptr [r13]).rotationX, xmm0
