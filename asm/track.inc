@@ -20,7 +20,7 @@ MakeTrack proc
 	mov rbp, rsp
 	sub rsp, sizeof xmmword + 38h
 
-	call PlayerPos
+	call ExactPlayerPos
 	movups xmm6, xmm0
 	mov rcx, 1
 	lea rdx, trackScale

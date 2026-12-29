@@ -55,7 +55,8 @@ ScaleSphere proc
 	ret
 ScaleSphere endp
 
-;xmm0: vector2 to rotate, rdx: (dummyByte, dummyByte, useYAxis, reverseRotation), xmm2: rotation X, xmm3: rotation Y
+;xmm0: vector to rotate, rdx: (dummyByte, dummyByte, useYAxis, reverseRotation), xmm2: rotation X, xmm3: rotation Y
+;this function does not rotate a vector2; it rotates a vector3; it just differs to RotateVector, hence the name.
 ;if useYAxis is true, the vector will be rotated around the y axis. if useYAxis is false, the vector will be rotated around the worldUp.)
 ;if reverseRotation is true, the rotation will be reversed before it is applied to the vector.
 ;returns rotated vector in xmm0
@@ -360,7 +361,7 @@ RotateCubeAroundPoint proc
 	push rbx
 	push rbp
 	mov rbp, rsp
-	sub rsp, sizeof ymmword * 10 + sizeof xmmword
+	sub rsp, sizeof ymmword * 10 + sizeof xmmword + 20h
 
 	mov rbx, r8
 	movaps xmm6, xmm0
@@ -486,6 +487,45 @@ AddCubePosition macro cubePtr, xmmPositionInt
 	addps xmmPositionInt, xmmword ptr (Cube ptr [cubePtr]).framePosAdd
 	movups xmmword ptr (Cube ptr [cubePtr]).framePosAdd, xmmPositionInt
 endm
+
+;xmm0: point to ROTATE, xmm1: point to ROTATE AROUND, xmm2: rotation X, xmm3: rotation Y
+RotateVecAroundPoint proc
+	PushXmm xmm6
+	push rbp
+	mov rbp, rsp
+	sub rsp, 20h + sizeof xmmword
+
+	movups xmm6, xmm1
+	subps xmm0, xmm6
+	movups xmmword ptr [rbp - sizeof xmmword], xmm0
+
+	lea rcx, [rbp - sizeof xmmword]
+	xor rdx, rdx
+	call RotateVector
+	
+	movups xmm0, xmmword ptr [rbp - sizeof xmmword]
+	addps xmm0, xmm6
+
+	mov rsp, rbp
+	pop rbp
+	PopXmm xmm6
+	ret
+RotateVecAroundPoint endp
+
+;rcx: ptr to model struct data
+;returns model forward in xmm0
+GetModelForward proc
+	sub rsp, 20h
+
+	movups xmm0, xmmword ptr [worldForward]
+	movss xmm2, real4 ptr (model ptr [rcx]).cumRotationX
+	movss xmm3, real4 ptr (model ptr [rcx]).cumRotationY
+	xor rdx, rdx
+	call RotateVector2
+
+	add rsp, 20h
+	ret
+GetModelForward endp
 
 ;rcx: ptr to model struct data
 ;returns model position in xmm0

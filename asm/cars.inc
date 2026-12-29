@@ -9,6 +9,9 @@ model struct
 	rotationX real4 0.0
 	rotationY real4 0.0
 
+	cumRotationX real4 0.0
+	cumRotationY real4 0.0
+
 	cubes dq 0
 	spheres dq 0
 	numCubes dd 0

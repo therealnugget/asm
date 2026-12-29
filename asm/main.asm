@@ -470,20 +470,23 @@ mainLoopHead:
 		ConvInputToVec KEYCODE_UP, KEYCODE_DOWN
 		vmovups ymmword ptr [cameraInputZ], ymm1
 
-		ConvInputToScalar KEYCODE_LEFT, KEYCODE_RIGHT, plrRotationY
-		ConvInputToScalar KEYCODE_DOWN, KEYCODE_UP, plrRotationX
+		;ConvInputToScalar KEYCODE_LEFT, KEYCODE_RIGHT, camRotationY
+		;ConvInputToScalar KEYCODE_DOWN, KEYCODE_UP, camRotationX
 
+		;handles input and camera stuff, therefore called before EarlyUpdate.
 		call PlayerEarlyUpdate
+		
+		call EarlyUpdate
 
+		movss xmm0, real4 ptr [camRotationX]
+		insertps xmm0, real4 ptr [camRotationY], INSERT_0_TO_1
+		call RotateGlobalVectors
+		
 		call PlayerUpdate
 
 		call PhysicsUpdate
 
 		call RenderModels
-
-		movss xmm0, real4 ptr [camRotationX]
-		insertps xmm0, real4 ptr [camRotationY], INSERT_0_TO_1
-		call RotateGlobalVectors
 
 		mov rcx, stdOutHandle
 		mov rdx, qword ptr [charBuffer]

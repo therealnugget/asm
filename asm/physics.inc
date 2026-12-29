@@ -129,6 +129,15 @@ PhysicsUpdate proc
 		movss xmm0, real4 ptr (model ptr [r13]).rotationX
 		insertps xmm0, real4 ptr (model ptr [r13]).rotationY, INSERT_0_TO_1
 		call RotateModelAroundPoint
+
+		movss xmm0, real4 ptr (model ptr [r13]).cumRotationX
+		addss xmm0, real4 ptr (model ptr [r13]).rotationX
+		movss real4 ptr (model ptr [r13]).cumRotationX, xmm0
+		
+		movss xmm0, real4 ptr (model ptr [r13]).cumRotationY
+		addss xmm0, real4 ptr (model ptr [r13]).rotationY
+		movss real4 ptr (model ptr [r13]).cumRotationY, xmm0
+
 		xorpd xmm0, xmm0
 		movss real4 ptr (model ptr [r13]).rotationX, xmm0
 		movss real4 ptr (model ptr [r13]).rotationY, xmm0

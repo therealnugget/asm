@@ -1,7 +1,5 @@
 ifndef renderer
 renderer equ 1
-draw_vertices equ 0
-draw_lines equ 0
 draw_faces equ 1
 .data
 ;minimum float value AS an integer
@@ -1149,48 +1147,13 @@ RenderSphere proc
 	PushXmm xmm10
 	PushXmm xmm11
 	PushXmm xmm12
-	push rbp
-	mov rbp, rsp
-	sub rsp, sizeof xmmword + sizeof qword + 40
+	PushXmm xmm13
 
+	movd xmm13, rcx
+	
 	movss xmm0, (Sphere ptr [rcx]).positionX
-	addss xmm0, real4 ptr [cameraInputX]
 	movss xmm1, (Sphere ptr [rcx]).positionY
-	addss xmm1, real4 ptr [cameraInputY]
 	movss xmm2, (Sphere ptr [rcx]).positionZ
-	addss xmm2, real4 ptr [cameraInputZ]
-
-	movss (Sphere ptr [rcx]).positionX, xmm0
-	movss (Sphere ptr [rcx]).positionY, xmm1
-	movss (Sphere ptr [rcx]).positionZ, xmm2
-
-	SPHERE_DATA_STACK_LOC equ rbp - sizeof xmmword - sizeof qword
-	mov qword ptr [SPHERE_DATA_STACK_LOC], rcx
-	movups xmm0, xmmword ptr [XAxis]
-	movss xmm1, real4 ptr [camRotationX]
-	call QuatAngleAxis
-	movups xmmword ptr [rbp - sizeof xmmword], xmm0
-	
-	movups xmm0, xmmword ptr [worldUp]
-	movss xmm1, real4 ptr [camRotationY]
-	call QuatAngleAxis
-	movups xmm1, xmmword ptr [rbp - sizeof xmmword]
-	call QuatMult
-	mov rcx, qword ptr [SPHERE_DATA_STACK_LOC]
-
-	movss xmm1, (Sphere ptr [rcx]).positionX
-	insertps xmm1, (Sphere ptr [rcx]).positionY, INSERT_0_TO_1
-	insertps xmm1, (Sphere ptr [rcx]).positionZ, INSERT_0_TO_2
-	call QuatMultVec
-	movups xmmword ptr [rbp - sizeof xmmword], xmm0
-	mov rcx, qword ptr [SPHERE_DATA_STACK_LOC]
-
-	movss (Sphere ptr [rcx]).positionX, xmm0
-	movss xmm1, real4 ptr [rbp - sizeof real4 * 3]
-	movss (Sphere ptr [rcx]).positionY, xmm1
-	movss xmm2, real4 ptr [rbp - sizeof real4 * 2]
-	movss (Sphere ptr [rcx]).positionZ, xmm2
-	
 	comiss xmm2, real4 ptr [zero]
 	jae endFunc
 
@@ -1299,7 +1262,7 @@ sphereRenderHead:
 	mulps xmm6, xmm11
 	mulps xmm6, xmm12
 	
-	mov rcx, qword ptr [SPHERE_DATA_STACK_LOC]
+	movd rcx, xmm13
 	movss xmm2, (Sphere ptr [rcx]).positionX
 	insertps xmm2, (Sphere ptr [rcx]).positionY, INSERT_0_TO_1
 	insertps xmm2, (Sphere ptr [rcx]).positionZ, INSERT_0_TO_2
@@ -1356,8 +1319,7 @@ noRender:
 
 
 endFunc:
-	mov rsp, rbp
-	pop rbp
+	PopXmm xmm13
 	PopXmm xmm12
 	PopXmm xmm11
 	PopXmm xmm10
@@ -1395,6 +1357,205 @@ renderModelHead:
 	ret
 RenderModels endp
 
+EarlyUpdate proc
+	push rbx
+	push r12
+	sub rsp, 20h
+
+	mov rcx, qword ptr [numModels]
+	mov r12, qword ptr [allModels]
+applyCameraInputLoop:
+		mov rbx, rcx
+		
+		mov rcx, qword ptr [r12 + rbx * sizeof qword - sizeof qword]
+		call ApplyCameraInputToModel
+
+		mov rcx, rbx
+		loop applyCameraInputLoop
+
+	add rsp, 20h
+	pop r12
+	pop rbx
+	ret
+EarlyUpdate endp
+
+;rcx: ptr to model
+ApplyCameraInputToModel proc
+	push rbx
+	push r12
+	sub rsp, 20h
+
+	mov rbx, rcx
+
+	mov ecx, dword ptr (model ptr [rbx]).numCubes
+	test ecx, -1
+	jz noCubeInput
+cameraInputCubeLoop:
+		mov r12, rcx
+
+		mov rcx, (model ptr [rbx]).cubes
+		mov rax, sizeof Cube
+		mul r12
+		lea rcx, [rcx + rax - sizeof Cube]
+		call ApplyCameraInputToCube
+
+		mov rcx, r12
+		loop cameraInputCubeLoop
+
+noCubeInput:
+
+	mov ecx, dword ptr (model ptr [rbx]).numSpheres
+	test ecx, -1
+	jz endFunc
+cameraInputSphereLoop:
+		mov r12, rcx
+
+		mov rcx, (model ptr [rbx]).spheres
+		mov rax, sizeof Sphere
+		mul r12
+		lea rcx, [rcx + rax - sizeof Sphere]
+		call ApplyCameraInputToSphere
+
+		mov rcx, r12
+		loop cameraInputSphereLoop
+
+endFunc:
+	add rsp, 20h
+	pop r12
+	pop rbx
+	ret
+ApplyCameraInputToModel endp
+
+;rcx: ptr to Sphere struct
+ApplyCameraInputToSphere proc
+	push rbx
+	push rbp
+	mov rbp, rsp
+	sub rsp, sizeof xmmword + 20h
+
+	mov rbx, rcx
+	movss xmm0, (Sphere ptr [rbx]).positionX
+	addss xmm0, real4 ptr [cameraInputX]
+	movss xmm1, (Sphere ptr [rbx]).positionY
+	addss xmm1, real4 ptr [cameraInputY]
+	movss xmm2, (Sphere ptr [rbx]).positionZ
+	addss xmm2, real4 ptr [cameraInputZ]
+
+	movss (Sphere ptr [rbx]).positionX, xmm0
+	movss (Sphere ptr [rbx]).positionY, xmm1
+	movss (Sphere ptr [rbx]).positionZ, xmm2
+
+	movups xmm0, xmmword ptr [XAxis]
+	movss xmm1, real4 ptr [camRotationX]
+	call QuatAngleAxis
+	movups xmmword ptr [rbp - sizeof xmmword], xmm0
+	
+	movups xmm0, xmmword ptr [worldUp]
+	movss xmm1, real4 ptr [camRotationY]
+	call QuatAngleAxis
+	movups xmm1, xmmword ptr [rbp - sizeof xmmword]
+	call QuatMult
+
+	movss xmm1, (Sphere ptr [rbx]).positionX
+	insertps xmm1, (Sphere ptr [rbx]).positionY, INSERT_0_TO_1
+	insertps xmm1, (Sphere ptr [rbx]).positionZ, INSERT_0_TO_2
+	call QuatMultVec
+	movups xmmword ptr [rbp - sizeof xmmword], xmm0
+
+	movss (Sphere ptr [rbx]).positionX, xmm0
+	movss xmm1, real4 ptr [rbp - sizeof real4 * 3]
+	movss (Sphere ptr [rbx]).positionY, xmm1
+	movss xmm2, real4 ptr [rbp - sizeof real4 * 2]
+	movss (Sphere ptr [rbx]).positionZ, xmm2
+
+	mov rsp, rbp
+	pop rbp
+	pop rbx
+	ret
+ApplyCameraInputToSphere endp
+
+;rcx: ptr to Cube struct
+ApplyCameraInputToCube proc
+	PushNonVolatileXmms
+	push rbx
+	push rbp
+	mov rbp, rsp
+	sub rsp, sizeof ymmword * 10 + sizeof xmmword + 20h
+	
+	mov rbx, rcx
+
+	vmovups ymm4, ymmword ptr (Cube ptr [rbx]).xVert
+	vmovups ymm5, ymmword ptr (Cube ptr [rbx]).yVert
+	vmovups ymm6, ymmword ptr (Cube ptr [rbx]).zVert
+
+	movss xmm0, real4 ptr [cameraInputX]
+	movss xmm1, real4 ptr [cameraInputY]
+	movss xmm2, real4 ptr [cameraInputZ]
+	vbroadcastss ymm0, xmm0
+	vbroadcastss ymm1, xmm1
+	vbroadcastss ymm2, xmm2
+
+	vaddps ymm4, ymm4, ymm0
+	vaddps ymm5, ymm5, ymm1
+	vaddps ymm6, ymm6, ymm2
+
+	vmovups ymmword ptr [rbp - sizeof ymmword * 1], ymm4;;;x
+	vmovups ymmword ptr [rbp - sizeof ymmword * 2], ymm5;;;y
+	vmovups ymmword ptr [rbp - sizeof ymmword * 3], ymm6;;;z
+
+	movss xmm6, real4 ptr [camRotationX]
+	movss xmm7, real4 ptr [camRotationY]
+	
+	rotated_points_loc_apply_camera_input equ rbp - sizeof ymmword * 3
+
+	RotateVertices rbp, rotated_points_loc_apply_camera_input, 0
+	RotateVertices rbp, rotated_points_loc_apply_camera_input, 1
+	RotateVertices rbp, rotated_points_loc_apply_camera_input, 2
+	RotateVertices rbp, rotated_points_loc_apply_camera_input, 3
+	
+	RotateVertices rbp, rotated_points_loc_apply_camera_input, 4
+	RotateVertices rbp, rotated_points_loc_apply_camera_input, 5
+	RotateVertices rbp, rotated_points_loc_apply_camera_input, 6
+	RotateVertices rbp, rotated_points_loc_apply_camera_input, 7
+	
+	movss xmm0, real4 ptr [cameraInputX]
+	
+	movups xmm13, (Cube ptr [rbx]).centre
+	
+	insertps xmm0, real4 ptr [cameraInputY], INSERT_0_TO_1
+	insertps xmm0, real4 ptr [cameraInputZ], INSERT_0_TO_2
+	addps xmm13, xmm0
+	
+	movups xmm0, xmmword ptr [XAxis]
+	movss xmm1, real4 ptr [camRotationX]
+	call QuatAngleAxis
+	movups xmm12, xmm0
+	
+	movups xmm0, xmmword ptr [worldUp]
+	movss xmm1, real4 ptr [camRotationY]
+	call QuatAngleAxis
+	movups xmm1, xmm12
+	call QuatMult
+	
+	movups xmm1, xmm13
+	call QuatMultVec
+	
+	movups (Cube ptr [rbx]).centre, xmm0
+	
+	vmovups ymm4, ymmword ptr [rotated_points_loc_apply_camera_input - sizeof ymmword * 1]
+	vmovups ymm5, ymmword ptr [rotated_points_loc_apply_camera_input - sizeof ymmword * 2]
+	vmovups ymm6, ymmword ptr [rotated_points_loc_apply_camera_input - sizeof ymmword * 3]
+	vmovups ymmword ptr (Cube ptr [rbx]).xVert, ymm4
+	vmovups ymmword ptr (Cube ptr [rbx]).yVert, ymm5
+	vmovups ymmword ptr (Cube ptr [rbx]).zVert, ymm6
+
+	mov rsp, rbp
+	pop rbp
+	pop rbx
+	PopNonVolatileXmms
+	ret
+ApplyCameraInputToCube endp
+
 ;;renders a cube adjusted for input
 ;;stack param: data of cube (Cube struct)
 RenderCube proc
@@ -1408,7 +1569,7 @@ RenderCube proc
 	push rbp
 	mov rbp, rsp
 	sub rsp, sizeof ymmword * 3 + sizeof ymmword * 3 + sizeof ymmword * 4 + sizeof xmmword + 30h
-	
+
 	;dont forget to add sizeof qword for return address
 	CUBE_DATA_PARAM_LOC equ rbp + 32 + sizeof qword * 7 + sizeof xmmword * NUM_NON_VOLATILE_XMM
 	mov rax, qword ptr [CUBE_DATA_PARAM_LOC]
@@ -1434,38 +1595,26 @@ RenderCube proc
 	vmovups ymmword ptr [rbp - sizeof ymmword * 2], ymm5;;;y
 	vmovups ymmword ptr [rbp - sizeof ymmword * 3], ymm6;;;z
 
-	rotated_points_loc equ rbp - sizeof ymmword * 3
+	rotated_points_loc_render_cube equ rbp - sizeof ymmword * 3
 
 	movss xmm6, real4 ptr (Cube ptr [rax]).rotationX
 	movss xmm7, real4 ptr (Cube ptr [rax]).rotationY
 	
-	RotateVertices rbp, rotated_points_loc, 0
-	RotateVertices rbp, rotated_points_loc, 1
-	RotateVertices rbp, rotated_points_loc, 2
-	RotateVertices rbp, rotated_points_loc, 3
+	RotateVertices rbp, rotated_points_loc_render_cube, 0
+	RotateVertices rbp, rotated_points_loc_render_cube, 1
+	RotateVertices rbp, rotated_points_loc_render_cube, 2
+	RotateVertices rbp, rotated_points_loc_render_cube, 3
 	
-	RotateVertices rbp, rotated_points_loc, 4
-	RotateVertices rbp, rotated_points_loc, 5
-	RotateVertices rbp, rotated_points_loc, 6
-	RotateVertices rbp, rotated_points_loc, 7
+	RotateVertices rbp, rotated_points_loc_render_cube, 4
+	RotateVertices rbp, rotated_points_loc_render_cube, 5
+	RotateVertices rbp, rotated_points_loc_render_cube, 6
+	RotateVertices rbp, rotated_points_loc_render_cube, 7
 	
-	vmovups ymm4, ymmword ptr [rotated_points_loc - sizeof ymmword * 1]
-	vmovups ymm5, ymmword ptr [rotated_points_loc - sizeof ymmword * 2]
-	vmovups ymm6, ymmword ptr [rotated_points_loc - sizeof ymmword * 3]
-	
-	movss xmm0, real4 ptr [cameraInputX]
-	movss xmm1, real4 ptr [cameraInputY]
-	movss xmm2, real4 ptr [cameraInputZ]
-	vbroadcastss ymm0, xmm0
-	vbroadcastss ymm1, xmm1
-	vbroadcastss ymm2, xmm2
-
-	vaddps ymm4, ymm4, ymm0
-	vaddps ymm5, ymm5, ymm1
-	vaddps ymm6, ymm6, ymm2
+	vmovups ymm4, ymmword ptr [rotated_points_loc_render_cube - sizeof ymmword * 1]
+	vmovups ymm5, ymmword ptr [rotated_points_loc_render_cube - sizeof ymmword * 2]
+	vmovups ymm6, ymmword ptr [rotated_points_loc_render_cube - sizeof ymmword * 3]
 
 	mov rax, qword ptr [CUBE_DATA_PARAM_LOC]
-
 	movss xmm12, (Cube ptr [rax]).centre
 	vbroadcastss ymm12, xmm12
 	vaddps ymm4, ymm4, ymm12
@@ -1478,53 +1627,6 @@ RenderCube proc
 	movss xmm12, real4 ptr [rdx + sizeof real4 * 2]
 	vbroadcastss ymm12, xmm12
 	vaddps ymm6, ymm6, ymm12
-	
-	vmovups ymmword ptr [rbp - sizeof ymmword * 1], ymm4;;;x
-	vmovups ymmword ptr [rbp - sizeof ymmword * 2], ymm5;;;y
-	vmovups ymmword ptr [rbp - sizeof ymmword * 3], ymm6;;;z
-
-	movss xmm6, real4 ptr [camRotationX]
-	movss xmm7, real4 ptr [camRotationY]
-	
-	RotateVertices rbp, rotated_points_loc, 0
-	RotateVertices rbp, rotated_points_loc, 1
-	RotateVertices rbp, rotated_points_loc, 2
-	RotateVertices rbp, rotated_points_loc, 3
-	
-	RotateVertices rbp, rotated_points_loc, 4
-	RotateVertices rbp, rotated_points_loc, 5
-	RotateVertices rbp, rotated_points_loc, 6
-	RotateVertices rbp, rotated_points_loc, 7
-	
-	movss xmm0, real4 ptr [cameraInputX]
-	
-	mov rax, qword ptr [CUBE_DATA_PARAM_LOC]
-	movups xmm13, (Cube ptr [rax]).centre
-	
-	insertps xmm0, real4 ptr [cameraInputY], INSERT_0_TO_1
-	insertps xmm0, real4 ptr [cameraInputZ], INSERT_0_TO_2
-	addps xmm13, xmm0
-	
-	movups xmm0, xmmword ptr [XAxis]
-	movss xmm1, real4 ptr [camRotationX]
-	call QuatAngleAxis
-	movups xmm12, xmm0
-	
-	movups xmm0, xmmword ptr [worldUp]
-	movss xmm1, real4 ptr [camRotationY]
-	call QuatAngleAxis
-	movups xmm1, xmm12
-	call QuatMult
-	
-	movups xmm1, xmm13
-	call QuatMultVec
-	
-	mov rax, qword ptr [CUBE_DATA_PARAM_LOC]
-	movups (Cube ptr [rax]).centre, xmm0
-	
-	vmovups ymm4, ymmword ptr [rotated_points_loc - sizeof ymmword * 1]
-	vmovups ymm5, ymmword ptr [rotated_points_loc - sizeof ymmword * 2]
-	vmovups ymm6, ymmword ptr [rotated_points_loc - sizeof ymmword * 3]
 	
 	vmovups (Cube ptr [rax]).xVert, ymm4
 	vmovups (Cube ptr [rax]).yVert, ymm5
@@ -1547,12 +1649,6 @@ RenderCube proc
 
 	vmovups ymmword ptr [rbp - sizeof ymmword * 7], ymm4
 	vmovups ymmword ptr [rbp - sizeof ymmword * 8], ymm5
-
-	;;vpxor ymm8, ymm8, ymmword ptr [NanVec]
-	;;vpand ymm4, ymm4, ymm8
-	;;vpand ymm5, ymm5, ymm8
-	;vpor ymm4, ymm4, ymm7
-	;vpor ymm5, ymm5, ymm7
 
 	vdivps ymm4, ymm4, ymm6
 	vdivps ymm5, ymm5, ymm6
@@ -1578,130 +1674,8 @@ RenderCube proc
 	mov cl, (Cube ptr [rax]).bUseFlatShading
 	mov byte ptr [rsp + 32 + 8], cl
 
-	if draw_lines
-
-	ymmwordLoc equ rbp - sizeof ymmword
-	vertex2dLoc equ ymmwordLoc - sizeof ymmword
-
-	xVertLoc equ rotated_points_loc - sizeof ymmword * 1
-	yVertLoc equ rotated_points_loc - sizeof ymmword * 2
-
-	vmovups ymmword ptr [xVertLoc], ymm4
-	vmovups ymmword ptr [yVertLoc], ymm5
-
-	InterleaveVertices xVertLoc
-	InterleaveVertices yVertLoc
-
-	movups xmm12, xmmword ptr [xVertLoc]
-	movups xmm13, xmmword ptr [yVertLoc]
-	
-	vhsubps xmm14, xmm12, xmmword ptr [xVertLoc + sizeof xmmword]
-	vhsubps xmm15, xmm13, xmmword ptr [yVertLoc + sizeof xmmword]
-	
-	vmovups ymmword ptr [ymmwordLoc], ymm4
-	vhsubps xmm0, xmm4, xmmword ptr [ymmwordLoc + sizeof xmmword];floating point dif in x
-	vmovups ymmword ptr [ymmwordLoc], ymm5
-	vhsubps xmm1, xmm5, xmmword ptr [ymmwordLoc + sizeof xmmword];floating point dif in y
-
-	last_real4_offset equ sizeof real4 * 7
-
-	;;TODO: don't use vertex2dLoc; use xVertLoc & yVertLoc instead.
-	vpslldq ymm3, ymm4, sizeof real4
-	vmovups ymmword ptr [ymmwordLoc], ymm3
-	vmovups ymmword ptr [vertex2dLoc], ymm4
-	movss xmm11, real4 ptr [vertex2dLoc + sizeof real4 * 3]
-	movss real4 ptr [ymmwordLoc], xmm11
-
-	movss xmm11, real4 ptr [vertex2dLoc + sizeof real4 * 7]
-	movss real4 ptr [ymmwordLoc + sizeof real4 * 4], xmm11
-	vmovups ymm3, ymmword ptr [ymmwordLoc]
-
-	vhsubps xmm3, xmm3, xmmword ptr [ymmwordLoc + sizeof xmmword];final second point dif in x
-
-
-	vpslldq ymm6, ymm5, sizeof real4
-	vmovups ymmword ptr [ymmwordLoc], ymm6
-	vmovups ymmword ptr [vertex2dLoc], ymm5
-	movss xmm11, real4 ptr [vertex2dLoc + sizeof real4 * 3]
-	movss real4 ptr [ymmwordLoc], xmm11
-
-	movss xmm11, real4 ptr [vertex2dLoc + sizeof real4 * 7]
-	movss real4 ptr [ymmwordLoc + sizeof real4 * 4], xmm11
-	vmovups ymm6, ymmword ptr [ymmwordLoc]
-
-	vhsubps xmm6, xmm6, xmmword ptr [ymmwordLoc + sizeof xmmword];final second point dif in y
-
-	cvtss2si ebx, xmm2
-	
-
-	LoadLinePts LoadFirstVerticalVertices, LoadVerticalVertices1, LoadFirstVerticalVertices, xmm0, xmm1, lh1, nr1, dontRender1
-	LoadLinePts LoadVerticalVertices2, LoadVerticalVertices3, LoadVerticalVertices1, xmm0, xmm1, lh2, nr2, dontRender2
-	
-	LoadVerticalVerticesI xmm7, ymm4, ymm5, 4;final
-	cvttps2dq xmm7, xmm7
-	LoadVerticalVerticesI xmm8, ymm4, ymm5, 5;initial
-	LoadVerticalVertices2 xmm9, xmm0, xmm1;difference
-	RenderLine lh4, nr4, dr4
-	
-	LoadVerticalVerticesI xmm7, ymm4, ymm5, 6;final
-	cvttps2dq xmm7, xmm7
-	LoadVerticalVerticesI xmm8, ymm4, ymm5, 7;initial
-	LoadVerticalVertices3 xmm9, xmm0, xmm1;difference
-	RenderLine lh5, nr5, dr5
-	
-	LoadVerticalVertices3 xmm7, xmm4, xmm5;initial
-	cvttps2dq xmm7, xmm7
-	LoadFirstVerticalVertices xmm8, xmm4, xmm5;final
-	LoadFirstVerticalVertices xmm9, xmm3, xmm6;difference
-	RenderLine lh6, nr6, dontRender6
-	
-	LoadVerticalVertices1 xmm7, xmm4, xmm5;initial
-	cvttps2dq xmm7, xmm7
-	LoadVerticalVertices2 xmm8, xmm4, xmm5;final
-	LoadVerticalVertices1 xmm9, xmm3, xmm6;difference
-	RenderLine lh7, nr7, dontRender7
-	
-	LoadVerticalVerticesI xmm7, ymm4, ymm5, 7;initial
-	cvttps2dq xmm7, xmm7
-	LoadVerticalVerticesI xmm8, ymm4, ymm5, 4;final
-	LoadVerticalVertices2 xmm9, xmm3, xmm6;difference
-	RenderLine lh8, nr8, dontRender8
-	
-	LoadVerticalVerticesI xmm7, ymm4, ymm5, 5;initial
-	cvttps2dq xmm7, xmm7
-	LoadVerticalVerticesI xmm8, ymm4, ymm5, 6;final
-	LoadVerticalVertices3 xmm9, xmm3, xmm6;difference
-	RenderLine lh9, nr9, dontRender9
-	
-	LoadFirstVerticalVertices xmm7, xmm4, xmm5;initial
-	cvttps2dq xmm7, xmm7
-	LoadVerticalVerticesI xmm8, ymm4, ymm5, 4;final
-	LoadFirstVerticalVertices xmm9, xmm14, xmm15;difference
-	RenderLine lh10, nr10, dontRender10
-	
-	LoadVerticalVertices1 xmm7, xmm4, xmm5;initial
-	cvttps2dq xmm7, xmm7
-	LoadVerticalVerticesI xmm8, ymm4, ymm5, 5;final
-	LoadVerticalVertices1 xmm9, xmm14, xmm15;difference
-	RenderLine lh11, nr11, dontRender11
-	
-	LoadVerticalVertices2 xmm7, xmm4, xmm5;initial
-	cvttps2dq xmm7, xmm7
-	LoadVerticalVerticesI xmm8, ymm4, ymm5, 6;final
-	LoadVerticalVertices2 xmm9, xmm14, xmm15;difference
-	RenderLine lh12, nr12, dontRender12
-	
-	LoadVerticalVertices3 xmm7, xmm4, xmm5;initial
-	cvttps2dq xmm7, xmm7
-	LoadVerticalVerticesI xmm8, ymm4, ymm5, 7;final
-	LoadVerticalVertices3 xmm9, xmm14, xmm15;difference
-	RenderLine lh13, nr13, dontRender13
-
-	endif
-
 	vcvttps2dq ymm4, ymm4;final doubleword x vertices
 	vcvttps2dq ymm5, ymm5;final doubleword y vertices
-
 
 	vmovups ymmword ptr [rbp - sizeof ymmword], ymm2
 	vmovups ymmword ptr [rbp - sizeof ymmword * 2], ymm4
@@ -1709,7 +1683,6 @@ RenderCube proc
 	vmovups ymmword ptr [rbp - sizeof ymmword * 4], ymm0
 
 	if draw_faces
-
 
 	mov rax, qword ptr [CUBE_DATA_PARAM_LOC]
 	xor r12, r12
@@ -1743,87 +1716,8 @@ noFaceRender:
 	test ebx, -1
 	jnz renderFacesHead
 
-	
 	endif
 
-	vmovups ymm2, ymmword ptr [rbp - sizeof ymmword]
-	vmovups ymm4, ymmword ptr [rbp - sizeof ymmword * 2]
-	vmovups ymm5, ymmword ptr [rbp - sizeof ymmword * 3]
-	vmovups ymm0, ymmword ptr [rbp - sizeof ymmword * 4]
-
-	;;;uses: ymm2, ymm4, ymm5, ymm0
-	;;; | | | | |
-	;;; | | | | |
-	;;; \/\/\/\/\/
-	if draw_vertices
-	;still holds charBufferSize x
-	vcvttps2dq ymm2, ymm2
-	;for the longest time this was a floating point multiply of a double word vector ymm5 and a floating point vector of ymm2. didn't even notice because for some reason it worked the same as this! i think it's got to do with the values in ymm5 being so small that the entire integer fits in the integer part of ymm5.
-	vpmulld ymm5, ymm5, ymm2
-	;add sizeof word * 2 because we're dipping into a struct's data here
-	movzx eax, word ptr [charBufferMaxVal + sizeof word * 2]
-	movd xmm3, eax
-	vpbroadcastd ymm3, xmm3
-	vpcmpgtd ymm7, ymm4, ymm3
-	vpxor ymm3, ymm3, ymm3
-	vpcmpgtd ymm0, ymm3, ymm4
-	vpor ymm7, ymm7, ymm0
-
-	vpcmpgtd ymm0, ymm3, ymm5
-	vpor ymm7, ymm7, ymm0
-	movd xmm1, maxCharValue
-	vpbroadcastd ymm1, xmm1
-	vpcmpgtd ymm1, ymm5, ymm1
-	vpor ymm7, ymm7, ymm1
-	vpor ymm5, ymm5, ymm7
-	vpor ymm4, ymm4, ymm7
-	vpaddd ymm0, ymm4, ymm5;screen pos
-
-	;;;vmovups ymm4, ymmword ptr [temp]
-	;;;vmovups ymm5, ymmword ptr [temp2]
-	;;;;x1, x1, x3, x3, x5, x5, x7, x7
-	;;;vmovsldup ymm6, ymm4;even
-	;;;;x2, x2, x4, x4, x6, x6, x8, x8
-	;;;vmovshdup ymm7, ymm4;odd
-	;;;vaddps ymm6, ymm6, ymm7
-
-	vmovups ymmword ptr [rbp - sizeof ymmword], ymm0
-	mov ecx, sizeof ymmword / sizeof dword
-renderCharHead:
-		mov eax, ecx
-		mov edx, sizeof dword
-		mul edx
-		
-		sub rbp, rax
-		mov edx, dword ptr [rbp]
-		add rbp, rax
-
-		xor ebx, ebx
-		cmp edx, 0
-		cmovl edx, ebx
-		mov rbx, qword ptr [charBuffer]
-		movzx ebx, byte ptr [rbx]
-		cmovl eax, ebx
-		mov bl, '0'
-		cmovge eax, ebx
-		
-		mov r8d, eax
-		mov eax, edx
-		mov r9d, sizeof CHAR_INFO
-		mul r9d
-		mov edx, eax
-		mov eax, r8d
-
-		add rdx, qword ptr [charBuffer];HEEEY FUTURE ME when you get a chance read through 3.9 - 4 of the architecture manual
-		mov byte ptr [rdx], al
-		;color
-		mov rax, qword ptr [CUBE_DATA_PARAM_LOC]
-		mov ax, word ptr (Cube ptr [rax]).color
-		mov word ptr [rdx + sizeof word], ax
-	loop renderCharHead
-	
-	endif
-	
 	mov rsp, rbp
 	pop rbp
 	PopNonVolatileXmms

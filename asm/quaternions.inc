@@ -22,7 +22,7 @@ GREATER_VEC_CMP equ 6h
 NOT_EQU_VEC_CMP equ 4h
 EQU_VEC_CMP equ 0h
 ABS_DWORD equ 7FFFFFFFh
-TAYLOR_COS_RESOLUTION equ 4
+TAYLOR_COS_RESOLUTION equ 5
 
 align 16
 SingleDefVec negOneVec, -1.0
@@ -433,10 +433,19 @@ Cos proc
 	vcmpss xmm6, xmm0, xmm2, EQU_VEC_CMP_SS
 	xorpd xmm6, xmmword ptr [NanVec]
 	
-	vdivss xmm2, xmm0, real4 ptr [twoPiVec]
+	vcmpnless xmm3, xmm0, real4 ptr [piVec]
+	movss xmm4, xmm3
+	mulss xmm4, real4 ptr [piVec]
+	pand xmm3, xmmword ptr [SIGN_BIT_MASK_F]
+
+	vdivss xmm2, xmm0, real4 ptr [piVec]
 	cvttss2si eax, xmm2
 	cvtsi2ss xmm2, eax
+	mulss xmm2, real4 ptr [piVec]
 	vsubss xmm1, xmm0, xmm2
+
+	por xmm1, xmm3
+	addss xmm1, xmm4
 
 	movss xmm5, xmm1
 
