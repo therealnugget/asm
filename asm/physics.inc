@@ -1,7 +1,7 @@
 ifndef physicsInc
 .data
 physicsInc equ 1
-global_friction_ss equ 0.025
+global_friction_ss equ 0.07
 
 ;rigidbodies are calloced within models
 RigidBody struct
@@ -130,13 +130,13 @@ PhysicsUpdate proc
 		insertps xmm0, real4 ptr (model ptr [r13]).rotationY, INSERT_0_TO_1
 		call RotateModelAroundPoint
 
-		movss xmm0, real4 ptr (model ptr [r13]).cumRotationX
-		addss xmm0, real4 ptr (model ptr [r13]).rotationX
-		movss real4 ptr (model ptr [r13]).cumRotationX, xmm0
-		
-		movss xmm0, real4 ptr (model ptr [r13]).cumRotationY
-		addss xmm0, real4 ptr (model ptr [r13]).rotationY
-		movss real4 ptr (model ptr [r13]).cumRotationY, xmm0
+		;movss xmm0, real4 ptr (model ptr [r13]).cumRotationX
+		;addss xmm0, real4 ptr (model ptr [r13]).rotationX
+		;movss real4 ptr (model ptr [r13]).cumRotationX, xmm0
+		;
+		;movss xmm0, real4 ptr (model ptr [r13]).cumRotationY
+		;addss xmm0, real4 ptr (model ptr [r13]).rotationY
+		;movss real4 ptr (model ptr [r13]).cumRotationY, xmm0
 
 		xorpd xmm0, xmm0
 		movss real4 ptr (model ptr [r13]).rotationX, xmm0

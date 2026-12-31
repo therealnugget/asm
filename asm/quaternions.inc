@@ -18,6 +18,7 @@ EQU_VEC_CMP_SS equ 0h
 LESS_EQU_VEC_CMP equ 2h
 LESS_VEC_CMP equ 1h
 LESS_VEC_CMP_SS equ 1h
+NOT_LESS_VEC_CMP_SS equ 6h
 GREATER_VEC_CMP equ 6h
 NOT_EQU_VEC_CMP equ 4h
 EQU_VEC_CMP equ 0h
@@ -328,18 +329,19 @@ endm
 QuatAngleAxis proc
 	push rbp
 	mov rbp, rsp
-	sub rsp, 20h + sizeof xmmword + sizeof real4 * 2 + 6
+	sub rsp, 20h + sizeof xmmword + sizeof real4 * 2
 
-	movss real4 ptr [rbp - sizeof xmmword - sizeof real4], xmm1
+	divss xmm1, real4 ptr [two]
+	movss real4 ptr [rbp - sizeof xmmword - sizeof real4 * 2], xmm1
 
 	call Vec3Normalize
 	movups xmmword ptr [rbp - sizeof xmmword], xmm0
 
-	movss xmm0, real4 ptr [rbp - sizeof xmmword - sizeof real4]
-	divss xmm0, real4 ptr [two]
+	movss xmm0, real4 ptr [rbp - sizeof xmmword - sizeof real4 * 2]
 	call Sin
 	movss real4 ptr [rbp - sizeof xmmword - sizeof real4], xmm0
 
+	movss xmm0, real4 ptr [rbp - sizeof xmmword - sizeof real4 * 2]
 	call Cos
 	movss xmm1, xmm0
 
@@ -427,16 +429,12 @@ Sin endp
 ;xmm0: angle (real4). returns an approximate cos value in xmm0 (accuracy according to TAYLOR_COS_RESOLUTION).
 Cos proc
 	PushXmm xmm6
+	PushXmm xmm7
 
 	movss xmm2, real4 ptr [halfPiVec]
 	mulss xmm2, real4 ptr [negOne]
 	vcmpss xmm6, xmm0, xmm2, EQU_VEC_CMP_SS
 	xorpd xmm6, xmmword ptr [NanVec]
-	
-	vcmpnless xmm3, xmm0, real4 ptr [piVec]
-	movss xmm4, xmm3
-	mulss xmm4, real4 ptr [piVec]
-	pand xmm3, xmmword ptr [SIGN_BIT_MASK_F]
 
 	vdivss xmm2, xmm0, real4 ptr [piVec]
 	cvttss2si eax, xmm2
@@ -444,8 +442,10 @@ Cos proc
 	mulss xmm2, real4 ptr [piVec]
 	vsubss xmm1, xmm0, xmm2
 
-	por xmm1, xmm3
-	addss xmm1, xmm4
+	and eax, 1
+	cvtsi2ss xmm7, eax
+	mulss xmm7, real4 ptr [two]
+	subss xmm7, real4 ptr [one]
 
 	movss xmm5, xmm1
 
@@ -497,6 +497,9 @@ factHead:
 	addss xmm0, xmm4
 
 	pand xmm0, xmm6
+	mulss xmm0, xmm7
+
+	PopXmm xmm7
 	PopXmm xmm6
 	ret
 Cos endp

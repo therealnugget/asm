@@ -1279,6 +1279,9 @@ sphereRenderHead:
 	addss xmm6, real4 ptr [one]
 	mulss xmm6, real4 ptr [oneHalf]
 	mulss xmm6, real4 ptr [LAST_LIGHTING_CHAR]
+	minss xmm6, real4 ptr [LAST_LIGHTING_CHAR]
+	xorpd xmm1, xmm1
+	maxss xmm6, xmm1
 	cvtss2si r12d, xmm6
 	lea r11, LIGHTING_CHARS 
 	add r11, r12

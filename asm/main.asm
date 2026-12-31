@@ -173,6 +173,7 @@ YAxis real4 0.0, 1.0, 0.0, 0.0
 ZAxis real4 0.0, 0.0, 1.0, 0.0
 worldUp real4 0.0, 1.0, 0.0, 0.0
 worldForward real4 0.0, 0.0, 1.0, 0.0
+worldOrigin real4 0.0, 0.0, 0.0, 0.0
 charBufferSize COORD {?, ?}
 cumulativeDeltaTime real4 0.0
 frameCounter real4 0.0
@@ -424,11 +425,34 @@ addWheelPosition:
 	add rsp, 16
 	mov qword ptr [mainCarModel], rax
 
-	xor rcx, rcx
+	mov rcx, TRACK_STRAIGHT
+	call MakeTrack
+
+	mov rcx, TRACK_VEER_LEFT
+	call MakeTrack
+
+	mov rcx, TRACK_TURN_LEFT
+	call MakeTrack
+
+	mov rcx, TRACK_VEER_LEFT
+	call MakeTrack
+
+	mov rcx, TRACK_STRAIGHT
+	call MakeTrack
+
+	mov rcx, TRACK_STRAIGHT
+	call MakeTrack
+
+	mov rcx, TRACK_STRAIGHT
+	call MakeTrack
+
+	mov rcx, TRACK_STRAIGHT
 	call MakeTrack
 
 	movups xmm0, xmmword ptr [carInitRotation]
 	call RotateCameraDown
+
+	call PlayerStart
 
 mainLoopHead:
 
@@ -475,7 +499,7 @@ mainLoopHead:
 
 		;handles input and camera stuff, therefore called before EarlyUpdate.
 		call PlayerEarlyUpdate
-		
+
 		call EarlyUpdate
 
 		movss xmm0, real4 ptr [camRotationX]

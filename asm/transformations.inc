@@ -77,7 +77,7 @@ RotateVector2 proc
 	ret
 RotateVector2 endp
 
-;rcx: the location of the vector to rotate, rdx: (dummyByte, dummyByte, useYAxis, reverseRotation), xmm2: rotation X, xmm3: rotation Y
+;rcx: the location of the vector to rotate, rdx: (dummyByte, dummyByte, dummyByte, dummyByte, dummyByte, dummyByte, useYAxis, reverseRotation), xmm2: rotation X, xmm3: rotation Y
 ;if useYAxis is true, the vector will be rotated around the y axis. if useYAxis is false, the vector will be rotated around the worldUp.)
 ;if reverseRotation is true, the rotation will be reversed before it is applied to the vector.
 RotateVector proc
@@ -489,6 +489,7 @@ AddCubePosition macro cubePtr, xmmPositionInt
 endm
 
 ;xmm0: point to ROTATE, xmm1: point to ROTATE AROUND, xmm2: rotation X, xmm3: rotation Y
+;returns rotated vector in xmm0
 RotateVecAroundPoint proc
 	PushXmm xmm6
 	push rbp
