@@ -77,6 +77,23 @@ RotateVector2 proc
 	ret
 RotateVector2 endp
 
+;xmm0: vector to rotate, xmm1: axis vector, xmm2: angle
+RotateVectorAroundAxis proc
+	PushXmm xmm6
+
+	movups xmm6, xmm0
+
+	movaps xmm0, xmm1
+	movss xmm1, xmm2
+	call QuatAngleAxis
+
+	movaps xmm1, xmm6
+	call QuatMultVec
+	
+	PopXmm xmm6
+	ret
+RotateVectorAroundAxis endp
+
 ;rcx: the location of the vector to rotate, rdx: (dummyByte, dummyByte, dummyByte, dummyByte, dummyByte, dummyByte, useYAxis, reverseRotation), xmm2: rotation X, xmm3: rotation Y
 ;if useYAxis is true, the vector will be rotated around the y axis. if useYAxis is false, the vector will be rotated around the worldUp.)
 ;if reverseRotation is true, the rotation will be reversed before it is applied to the vector.

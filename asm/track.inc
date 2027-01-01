@@ -2,13 +2,15 @@ ifndef trackInc
 include player.inc
 .data
 trackInc equ 1
-TRACK_Z_LEN equ 3.5
+TRACK_Z_LEN equ 4.0
+TRACK_Y_LEN equ 0.3
+TRACK_X_LEN equ 2.75
 align 16
 track_offsets real4  0.0, 0.0,  -TRACK_Z_LEN, 0.0
-			  real4 -1.0, 0.0, -2.4, 0.0
-			  real4  1.0, 0.0, -2.4, 0.0
-			  real4  -0.925, 0.0, -2.5, 0.0
-			  real4  0.925, 0.0, -2.5, 0.0
+			  real4 -1.0, 0.0, -TRACK_X_LEN, 0.0
+			  real4  1.0, 0.0, -TRACK_X_LEN, 0.0
+			  real4  -0.925, 0.0, -TRACK_X_LEN, 0.0
+			  real4  0.925, 0.0, -TRACK_X_LEN, 0.0
 
 track_rotations real4 0.0, 0.78539816, -0.78539816, 1.57079633, -1.57079633
 TRACK_STRAIGHT equ 0
@@ -21,7 +23,7 @@ TRACK_COLOR equ FOREGROUND_NEUTRAL or FOREGROUND_INTENSITY
 align 16
 ;current track position RELATIVE to player
 currentTrackPosition real4 0.0, 0.0, 0.0, 0.0
-trackScale real4 1.65, 0.4, TRACK_Z_LEN, 1.0
+trackScale real4 TRACK_X_LEN, TRACK_Y_LEN, TRACK_Z_LEN, 1.0
 trackCumYRot real4 0.0
 trackRotations real4 0.0
 trackYOffset real4 -0.4

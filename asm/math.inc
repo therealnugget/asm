@@ -1,7 +1,7 @@
 ifndef mathInc
 mathInc equ 1
 .data
-
+LARGE_DELTA_TIME real4 0.1
 .code
 ;xmm0: v0, xmm1: v1, xmm2: t
 ;returns lerped vector in xmm0
@@ -14,6 +14,7 @@ VecLerp endp
 
 ;xmm0: v0, xmm1: v1, xmm2: t
 ;t is multiplied by deltatime.
+;only lerps in range 0-1
 ;returns lerped vector in xmm0
 VecLerpByDT proc
 	PushXmm xmm6
@@ -23,11 +24,12 @@ VecLerpByDT proc
 
 	movups xmm6, xmm0
 	movups xmm7, xmm1
-	movups xmm8, xmm2
+	movss xmm8, xmm2
 	call DeltaTime
-	vbroadcastss ymm0, xmm0
-	movups xmm2, xmm8
-	mulps xmm2, xmm0
+	movss xmm2, xmm8
+	mulss xmm2, xmm0
+	minss xmm2, real4 ptr [one]
+	vbroadcastss xmm2, xmm2
 	movups xmm0, xmm6
 	movups xmm1, xmm7
 	call VecLerp
